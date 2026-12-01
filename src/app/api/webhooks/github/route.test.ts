@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/github/app", () => ({ tokenFor: vi.fn(async () => "tok") }));
-vi.mock("@/lib/security/incremental", () => ({ runIncrementalScan: vi.fn(async () => ({ repo: "acme/shop" })) }));
+vi.mock("@/lib/security/incremental", () => ({ runIncrementalScan: vi.fn(async () => ({ repo: "acme/shop", sha: "a".repeat(40), changedFiles: [], affectedNodes: [], newOrChanged: [], fixed: [] })) }));
+vi.mock("@/lib/persist", () => ({ persist: () => ({ putTriageEvent: mockPutTriageEvent }) }));
 vi.mock("@/lib/github/checks", () => ({ upsertCheckRun: vi.fn(async () => undefined), upsertPrComment: vi.fn(async () => undefined) }));
 vi.mock("@/lib/github/pull-request", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/github/pull-request")>()), prFiles: vi.fn(async () => ({ added: ["new.ts"], removed: [], modified: [] })) }));
 
@@ -11,6 +12,8 @@ import { upsertCheckRun, upsertPrComment } from "@/lib/github/checks";
 import { prFiles } from "@/lib/github/pull-request";
 import { runIncrementalScan } from "@/lib/security/incremental";
 import { POST } from "./route";
+
+const mockPutTriageEvent = vi.fn(async () => undefined);
 
 const SECRET = "whsec";
 const SHA = "a".repeat(40);
@@ -39,7 +42,7 @@ const pullRequest = (over: Record<string, unknown> = {}) => ({
 describe("POST /api/webhooks/github", () => {
   beforeEach(() => {
     process.env.GITHUB_WEBHOOK_SECRET = SECRET;
-    for (const m of [runIncrementalScan, tokenFor, upsertCheckRun, upsertPrComment, prFiles]) vi.mocked(m).mockClear();
+    for (const m of [runIncrementalScan, tokenFor, upsertCheckRun, upsertPrComment, prFiles, mockPutTriageEvent]) vi.mocked(m).mockClear();
   });
   afterEach(() => { delete process.env.GITHUB_WEBHOOK_SECRET; });
 
@@ -77,12 +80,14 @@ describe("POST /api/webhooks/github", () => {
       expect(runIncrementalScan).toHaveBeenCalledWith({ repo: "acme/shop", sha: SHA, token: "tok", files: { added: ["new.ts"], removed: [], modified: [] } });
       expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA, token: "tok" }));
       expect(upsertPrComment).not.toHaveBeenCalled(); // a push has no PR to comment on
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ kind: "push", sha: SHA }));
     });
     it("a push to a non-default branch never triggers a scan", async () => {
       const r = await send(push({ ref: "refs/heads/feature" }));
       expect(await r.json()).toMatchObject({ incremental: { ran: false } });
       expect(runIncrementalScan).not.toHaveBeenCalled();
       expect(upsertCheckRun).not.toHaveBeenCalled();
+      expect(mockPutTriageEvent).not.toHaveBeenCalled();
     });
     it("a push that touched nothing (an empty merge commit) never triggers a scan", async () => {
       const r = await send(push({ commits: [] }));
@@ -116,6 +121,7 @@ describe("POST /api/webhooks/github", () => {
       expect(runIncrementalScan).toHaveBeenCalledWith({ repo: "acme/shop", sha: SHA, token: "tok", files: { added: ["new.ts"], removed: [], modified: [] }, persist: false });
       expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA }));
       expect(upsertPrComment).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", prNumber: 7 }));
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ kind: "pull_request", prNumber: 7, sha: SHA }));
     });
     it("an action that cannot change the diff (closed, labeled) never triggers a scan", async () => {
       const r = await send(pullRequest({ action: "closed" }), { event: "pull_request" });

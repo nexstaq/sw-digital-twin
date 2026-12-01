@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { fixtureGraph } from "@/lib/graph/fixture";
+import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import { filePersist } from "./file";
 import { memoryPersist, mergeBuckets } from "./memory";
 import { neonSql, pgPersist, type Sql } from "./pg";
@@ -116,6 +117,20 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect((await p.listSnapshots("acme/shop")).map((s) => s.sha)).toEqual([SHA, "b".repeat(40)]);
     expect((await p.getSnapshot("acme/shop", SHA))!.graph.nodes.length).toBe(fixtureGraph.nodes.length);
     expect(await p.getSnapshot("acme/shop", "c".repeat(40))).toBeNull();
+  });
+  it("stores triage events per repo, oldest first, capped at MAX_EVENTS", async () => {
+    const p = make();
+    expect(await p.getTriageEvents("acme/shop")).toEqual([]);
+    const ev = (i: number): TriageEvent => ({ id: `e${i}`, ts: NOW + i, kind: "push", sha: SHA, headline: `event ${i}`, newIds: [], fixedIds: [] });
+    await p.putTriageEvent("Acme/Shop", ev(1));
+    await p.putTriageEvent("acme/shop", ev(2));
+    expect(await p.getTriageEvents("acme/shop")).toEqual([ev(1), ev(2)]);
+    expect(await p.getTriageEvents("other/repo")).toEqual([]);
+    for (let i = 3; i <= MAX_EVENTS + 5; i++) await p.putTriageEvent("acme/shop", ev(i));
+    const all = await p.getTriageEvents("acme/shop");
+    expect(all).toHaveLength(MAX_EVENTS);
+    expect(all.map((e) => e.id)).toEqual(all.map((e) => e.id).slice().sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))); // still oldest first
+    expect(all[0].id).toBe(`e${MAX_EVENTS + 5 - MAX_EVENTS + 1}`); // the oldest MAX_EVENTS - 1 were dropped
   });
 });
 

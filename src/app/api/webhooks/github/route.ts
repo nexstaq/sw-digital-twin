@@ -4,6 +4,8 @@ import { tokenFor } from "@/lib/github/app";
 import { upsertCheckRun, upsertPrComment } from "@/lib/github/checks";
 import { prEvent, prFiles } from "@/lib/github/pull-request";
 import { pushDiff, repoOfEvent, verifySignature } from "@/lib/github/webhook";
+import { persist } from "@/lib/persist";
+import { buildTriageEvent } from "@/lib/security/activity";
 import { runIncrementalScan, type IncrementalResult } from "@/lib/security/incremental";
 
 // generous enough for an incremental scan's clone + re-analyze of a small diff (see src/lib/security/incremental.ts);
@@ -51,6 +53,7 @@ export async function POST(req: Request) {
         const result = await runIncrementalScan({ repo: diff.repo, sha: diff.sha, token, files: diff.files });
         incremental = { ran: !!result };
         await upsertCheckRun({ repo: diff.repo, sha: diff.sha, token, appOrigin: origin, report: result });
+        if (result) { await persist().putTriageEvent(diff.repo, buildTriageEvent({ kind: "push" }, result)); poke(diff.repo); }
       }
     } else if (event === "pull_request") {
       const pr = prEvent(payload);
@@ -63,6 +66,7 @@ export async function POST(req: Request) {
         incremental = { ran: !!result };
         await upsertCheckRun({ repo: pr.repo, sha: pr.sha, token, appOrigin: origin, report: result });
         await upsertPrComment({ repo: pr.repo, prNumber: pr.number, token, appOrigin: origin, report: result });
+        if (result) { await persist().putTriageEvent(pr.repo, buildTriageEvent({ kind: "pull_request", prNumber: pr.number }, result)); poke(pr.repo); }
       }
     }
   } catch (e) { incremental = { ran: false, error: e instanceof Error ? e.message : "The incremental scan failed." }; }

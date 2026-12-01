@@ -2,6 +2,7 @@ import type { TwinGraph } from "@/lib/graph/types";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import type { TriageEvent } from "@/lib/security/activity";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 
@@ -44,6 +45,9 @@ export interface Persist {
   addShare(repo: string, share: Share): Promise<void>;
   /** false when there is no such live link */
   revokeShare(repo: string, id: string, at: number): Promise<boolean>;
+  /** the Triage dashboard's live feed: one incremental scan's result, oldest first. Append-only, capped at MAX_EVENTS. */
+  putTriageEvent(repo: string, event: TriageEvent): Promise<void>;
+  getTriageEvents(repo: string): Promise<TriageEvent[]>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

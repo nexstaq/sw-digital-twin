@@ -49,8 +49,11 @@ Local testing: expose the dev server with a tunnel, or sign a request yourself (
 A `push` to the repository's **default branch** (`src/lib/github/webhook.ts`'s `pushDiff()`; a feature branch is ignored) re-analyzes only
 the files that push's own commits touched, not the whole repository: `src/lib/security/incremental.ts`'s `runIncrementalScan()` re-runs
 the static analyzers over exactly those files, replaces only their own-analyzer findings (`mergeIncremental()`, the same
-replace-by-key shape as `mergeImport()`, keyed by path instead of import source — an imported report always survives untouched), and
-reports the blast radius (`blastRadius()`, the same traversal the map's own impact highlight already uses) so a later pass can scope the
+replace-by-key shape as `mergeImport()`, keyed by path instead of import source — an imported report always survives untouched).
+One own-analyzer finding is deliberately excluded from that replace too: an exposure finding (`CODE/no-auth-seen`, "accepts
+writes with no auth check") needs the whole repo's file list to rule out a middleware living in a file the diff never
+touched, which the incremental pass cannot see — so an existing one on a touched path is left exactly as it is, never
+silently reported as fixed. It also reports the blast radius (`blastRadius()`, the same traversal the map's own impact highlight already uses) so a later pass can scope the
 simulation agents (X4-X6) to what the diff could actually have affected. Needs a previous scan and a saved map to diff against; without
 either it is a no-op and a later full scan (the Scan button, or the scheduled re-scan) catches up. Runs inline in the webhook response
 (`maxDuration = 100`): a slow delivery can show as a timeout in GitHub's own delivery log, but the scan still finishes and is stored.

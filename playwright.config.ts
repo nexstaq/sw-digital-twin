@@ -42,7 +42,7 @@ export default defineConfig({
         SESSION_SECRET: "e2e".repeat(22),
         // Next also reads .env.local; blank anything real so a test run can never reach a real database, model, GitHub App or connector
         DATABASE_URL: "", POSTGRES_URL: "", VERCEL_OIDC_TOKEN: "", AI_GATEWAY_API_KEY: "", GOOGLE_GENERATIVE_AI_API_KEY: "",
-        GITHUB_APP_ID: "", GITHUB_APP_PRIVATE_KEY: "", GITHUB_TOKEN: "", GITHUB_WEBHOOK_SECRET: "", CONNECTOR_REPOS: "", OTLP_TOKEN: "", SENTRY_TOKEN: "", VERCEL_TOKEN: "",
+        GITHUB_APP_ID: "", GITHUB_APP_PRIVATE_KEY: "", GITHUB_TOKEN: "", GITHUB_WEBHOOK_SECRET: "e2e-webhook-secret", CONNECTOR_REPOS: "", OTLP_TOKEN: "", SENTRY_TOKEN: "", VERCEL_TOKEN: "",
       },
     },
   ],

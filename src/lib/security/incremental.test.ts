@@ -31,6 +31,11 @@ describe("mergeIncremental", () => {
     const r = mergeIncremental([own("a", "x.ts")], new Set(["x.ts"]), []);
     expect(r).toEqual([]);
   });
+  it("never drops an existing exposure finding (CODE/no-auth-seen) on a touched path: the incremental pass cannot correctly re-derive it (needs the whole repo's file list to rule out middleware elsewhere), so misreporting it as fixed would be worse than leaving it alone", () => {
+    const exposed = finding("e1", "CODE/no-auth-seen", "code", "x.ts");
+    const r = mergeIncremental([exposed, own("a", "x.ts")], new Set(["x.ts"]), []);
+    expect(r.map((f) => f.id)).toEqual(["e1"]); // the ordinary own-analyzer finding is still dropped; only the exposure one survives
+  });
 });
 
 describe("runIncrementalScan", () => {
@@ -94,6 +99,20 @@ describe("runIncrementalScan", () => {
     const r = await runIncrementalScan({ repo: REPO, sha: "s1", files: { added: [], removed: [], modified: ["api/src/orders.ts"] } }, deps);
     expect(r!.fixed).toContain("stale-orders");
     expect(r!.set.findings.find((f) => f.id === "stale-orders")).toBeUndefined();
+  });
+
+  it("leaves an existing exposure finding on a touched path alone, never dropping it or counting it as fixed", async () => {
+    const store = memoryPersist();
+    (globalThis as unknown as { __twinPersist?: unknown }).__twinPersist = store;
+    const graph = shopGraph();
+    await store.putSnapshot(REPO, { sha: "s0", createdAt: 1, graph });
+    const exposed = finding("exposed-1", "CODE/no-auth-seen", "code", "api/src/admin.ts", { severity: "low" });
+    await store.putFindings(REPO, baseSet([exposed]));
+    await put("api/src/admin.ts", "const safe = 1;\n"); // no code-pattern finding here either way: only exposure spoke for this route
+
+    const r = await runIncrementalScan({ repo: REPO, sha: "s1", files: { added: [], removed: [], modified: ["api/src/admin.ts"] } }, deps);
+    expect(r!.fixed).not.toContain("exposed-1");
+    expect(r!.set.findings.find((f) => f.id === "exposed-1")).toEqual(exposed);
   });
 
   it("a removed file's findings are cleared without reading it", async () => {

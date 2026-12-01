@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { mergeBuckets } from "./memory";
@@ -78,5 +79,10 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       return metas.sort((a, b) => a.createdAt - b.createdAt);
     },
     async getSnapshot(repo, sha) { return SAFE_SHA.test(sha) ? readJson<Snapshot | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "snapshots", `${sha}.json`), null) : null; },
+    async putTriageEvent(repo, e) {
+      const f = path.join(/*turbopackIgnore: true*/ dir(repo), "triage-events.json");
+      await writeJson(f, appendEvent(await readJson<TriageEvent[]>(f, []), e));
+    },
+    async getTriageEvents(repo) { return readJson<TriageEvent[]>(path.join(/*turbopackIgnore: true*/ dir(repo), "triage-events.json"), []); },
   };
 }

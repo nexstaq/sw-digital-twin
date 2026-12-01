@@ -24,14 +24,23 @@ export interface IncrementalResult {
 
 /** Our own analyzers never set `detail.source`; every imported or alert finding does (its tool name). Only our own are ever replaced here: an imported report outlives a scan on purpose, same rule `combine()` already follows. */
 const isOwnAnalyzer = (f: Finding) => !f.detail.source;
+/**
+ * Exposure findings (`analyzeExposure`, "accepts writes with no auth check") need the WHOLE repo's file list to rule
+ * out a project-wide auth middleware living in a file this diff never touched; the incremental path only ever reads
+ * the touched files, so it never calls that analyzer. An existing exposure finding on a touched path must therefore
+ * never be replaced here: without re-running it, "fresh has nothing for this path" would misreport it as fixed.
+ */
+const EXPOSURE_RULE = "CODE/no-auth-seen";
+const replaceable = (f: Finding) => isOwnAnalyzer(f) && f.ruleId !== EXPOSURE_RULE;
 
 /**
- * Replaces every OWN-analyzer finding on a touched path with the fresh result for that same path; every other finding
- * (untouched paths, and every imported/alert finding regardless of path) passes through unchanged. The same
- * replace-by-key shape as `mergeImport()`, keyed by path instead of import source.
+ * Replaces every REPLACEABLE finding on a touched path with the fresh result for that same path; every other finding
+ * (untouched paths, every imported/alert finding regardless of path, and an exposure finding this path can never
+ * correctly re-derive) passes through unchanged. The same replace-by-key shape as `mergeImport()`, keyed by path
+ * instead of import source.
  */
 export function mergeIncremental(existing: Finding[], touched: ReadonlySet<string>, fresh: Finding[]): Finding[] {
-  return [...existing.filter((f) => !(isOwnAnalyzer(f) && touched.has(f.path))), ...fresh];
+  return [...existing.filter((f) => !(replaceable(f) && touched.has(f.path))), ...fresh];
 }
 
 export interface IncrementalDeps { clone: (repo: RepoRef, signal?: AbortSignal, token?: string) => Promise<{ dir: string; cleanup: () => Promise<void> }> }
@@ -59,7 +68,7 @@ export async function runIncrementalScan(input: { repo: string; token?: string; 
     const toRead = [...input.files.added, ...input.files.modified];
     const fresh = toRead.length ? await analyzeContext({ repo: input.repo, files: toRead, read: makeReader(checkout.dir) }, { sha: input.sha }) : { findings: [], warnings: [] };
 
-    const beforeIds = new Set(previous.findings.filter((f) => isOwnAnalyzer(f) && touched.has(f.path)).map((f) => f.id));
+    const beforeIds = new Set(previous.findings.filter((f) => replaceable(f) && touched.has(f.path)).map((f) => f.id));
     const afterIds = new Set(fresh.findings.map((f) => f.id));
     const fixed = [...beforeIds].filter((id) => !afterIds.has(id));
     const newOrChanged = fresh.findings.filter((f) => !beforeIds.has(f.id) || !previous.findings.some((p) => p.id === f.id));

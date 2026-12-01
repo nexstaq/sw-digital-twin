@@ -69,6 +69,7 @@ Other docs describe how things work today; they should not carry their own to-do
 ## Platform (from Y0/Y1)
 
 | B50 | Scope the white-box, gray-box and red-team checks (X4-X6) to the blast radius Y1 already computes, instead of re-running them over the whole map on every incremental trigger | Y1 shipped the static-analyzer half only; each agent's own internals need their own pass to accept a path filter the way whitebox's `VerifyInput.only` already does |
+| B51 | A mutable e2e GitHub fixture (a second, deliberately-added commit the mock can serve on demand), so a real push can be shown producing a genuinely new finding | Y3's e2e test proves the webhook→SSE→UI→reload path with a real (but unchanged) push; it could not also demonstrate a *new* finding without risking the 121 other e2e tests built on the current fixture's one static, fixed commit |
 
 ## Quality and verification
 

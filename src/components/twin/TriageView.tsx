@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Crosshair, ListOrdered, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ArrowRight, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldCheck, WifiOff } from "lucide-react";
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
+import type { TriageEvent } from "@/lib/security/activity";
 import { posture } from "@/lib/security/map";
 import { pathHighlight } from "@/lib/security/paths";
 import { securityTriage, type TriageChain, type TriageRow } from "@/lib/security/triage";
@@ -13,6 +14,7 @@ import { Canvas } from "./Canvas";
 import { FindingPanel } from "./FindingPanel";
 import { GradeRing, SeverityBadge } from "./securityUi";
 import { useSecurity } from "./useSecurity";
+import { useTriageFeed } from "./useTriageFeed";
 
 const subscribe = () => () => {};
 const repoFromUrl = () => new URLSearchParams(window.location.search).get("repo");
@@ -63,13 +65,42 @@ function ChainCard({ c, label, active, onShow, onOpen }: { c: TriageChain; label
   );
 }
 
-function Ready({ graph, set, repo }: { graph: TwinGraph; set: FindingSet | null; repo: string }) {
+const timeAgo = (ts: number) => {
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86_400)}d ago`;
+};
+
+/** One line of the live feed: what happened, when, and (only when the finding is still in the loaded set) a way in. */
+function FeedEntry({ e, onOpen, canOpen }: { e: TriageEvent; onOpen: (id: string) => void; canOpen: (id: string) => boolean }) {
+  const clickable = e.newIds.some(canOpen);
+  const Icon = e.kind === "pull_request" ? GitPullRequest : GitCommitHorizontal;
+  const body = (
+    <>
+      <Icon size={12} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-ink">{e.headline}{e.kind === "pull_request" && e.prNumber ? ` (PR #${e.prNumber})` : ""}</span>
+        <span className="block text-[10px] text-ink-faint">{timeAgo(e.ts)}</span>
+      </span>
+    </>
+  );
+  return clickable
+    ? <button onClick={() => onOpen(e.newIds.find(canOpen)!)} className="flex w-full items-start gap-1.5 rounded-lg bg-raised px-2.5 py-1.5 text-left text-[11px] hover:ring-1 hover:ring-accent/50">{body}</button>
+    : <div className="flex items-start gap-1.5 rounded-lg bg-raised px-2.5 py-1.5 text-[11px]">{body}</div>;
+}
+
+function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet | null; repo: string; reload: () => Promise<void> }) {
   const [open, setOpen] = useState<Finding | null>(null);
   const t = useMemo(() => securityTriage(graph, set ?? { repo, sha: "", scannedAt: 0, stats: { files: 0, packages: 0, lockfiles: 0 }, warnings: [], findings: [] }), [graph, set, repo]);
   const p = useMemo(() => posture(set?.findings ?? [], !!set), [set]);
   const highlight = useTwin((st) => st.highlight);
   const activeKey = highlight?.mode === "impact" ? t.chains.find((c) => c.path.entry === highlight.focusId && c.path.target === highlight.ids.at(-1))?.key ?? null : null;
   const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
+  // a push's event is persisted, so reloading the findings set picks it up and the ranked list re-sorts in place
+  const onFeedEvent = useCallback(() => { void reload(); }, [reload]);
+  const feed = useTriageFeed(true, repo, onFeedEvent);
 
   const locate = (f: Finding) => {
     // the finding's own file maps to a node the same way the Security page does it; triage only needs ancestry for the drawer path
@@ -79,6 +110,13 @@ function Ready({ graph, set, repo }: { graph: TwinGraph; set: FindingSet | null;
     s.setPath(ancestry(graph, id));
     s.select(id);
   };
+  // a feed entry only carries ids: resolve against the findings already loaded, same as every other click on this page.
+  // A PR event's findings were never persisted, so there is nothing to open for one yet — no fake link to data we do not have.
+  const openFromFeed = (findingId: string) => {
+    const f = set?.findings.find((x) => x.id === findingId);
+    if (f) { setOpen(f); locate(f); }
+  };
+  const canOpenFromFeed = (findingId: string) => !!set?.findings.some((x) => x.id === findingId);
 
   return (
     <div className="relative">
@@ -95,6 +133,18 @@ function Ready({ graph, set, repo }: { graph: TwinGraph; set: FindingSet | null;
       <div className="absolute left-4 top-[7.2rem] z-10 flex max-h-[calc(100%-13rem)] w-96 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-surface/92 p-3 text-xs backdrop-blur" aria-label="Triage">
         {!set && <p className="text-ink-dim">No security scan yet. <a className="text-accent underline" href={`/security?repo=${encodeURIComponent(repo)}`}>Run one on the Security page</a> first.</p>}
         {set && t.chains.length === 0 && t.ungrouped.length === 0 && <p className="text-ink-dim">Nothing to triage: no findings yet.</p>}
+        <section aria-label="Activity">
+          <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wider text-ink-faint">Activity</h3>
+          {feed.state.kind === "connecting" && <p role="status" className="text-ink-faint">Connecting…</p>}
+          {feed.state.kind === "retrying" && <p role="alert" className="flex items-center gap-1 text-degraded"><WifiOff size={11} aria-hidden /> {feed.state.message}</p>}
+          {feed.state.kind === "unavailable" && <p role="alert" className="flex items-center gap-1 text-failing"><WifiOff size={11} aria-hidden /> {feed.state.message}</p>}
+          {feed.state.kind === "live" && feed.events.length === 0 && <p role="status" className="text-ink-faint">Live. Nothing has happened yet.</p>}
+          {feed.events.length > 0 && (
+            <div role="status" className="space-y-1.5">
+              {[...feed.events].reverse().slice(0, 20).map((e) => <FeedEntry key={e.id} e={e} onOpen={openFromFeed} canOpen={canOpenFromFeed} />)}
+            </div>
+          )}
+        </section>
         {t.chains.length > 0 && (
           <section aria-label="Attack chains">
             <h3 className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-faint"><ListOrdered size={12} aria-hidden /> Chains, worst first</h3>
@@ -120,7 +170,7 @@ export function TriageView() {
 }
 
 function Loaded({ repo }: { repo: string }) {
-  const { state } = useSecurity(repo);
+  const { state, reload } = useSecurity(repo);
   const back = `/scan?repo=${encodeURIComponent(repo)}`;
   switch (state.kind) {
     case "loading": return <main className="grid min-h-dvh place-items-center text-ink-dim"><Loader2 className="animate-spin" aria-label="Loading" /></main>;
@@ -132,6 +182,6 @@ function Loaded({ repo }: { repo: string }) {
     );
     case "nomap": return <Message icon={<ShieldCheck size={32} />} title="Map the repository first"><p>Triage reads the map to find attack chains, so it needs one.</p><a className="text-accent underline" href={back}>Map {repo}</a></Message>;
     case "error": return <Message icon={<ShieldCheck size={32} />} title="Couldn't load"><p role="alert">{state.message}</p></Message>;
-    default: return <Ready graph={state.graph} set={state.set} repo={repo} />;
+    default: return <Ready graph={state.graph} set={state.set} repo={repo} reload={reload} />;
   }
 }

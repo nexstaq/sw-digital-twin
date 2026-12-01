@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { mergeBuckets } from "./memory";
@@ -39,6 +40,9 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.overrides (repo text PRIMARY KEY, overrides jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.shares (
        repo text NOT NULL, id text NOT NULL, hash text NOT NULL, label text, created_by text NOT NULL, created_at bigint NOT NULL, revoked_at bigint,
+       PRIMARY KEY (repo, id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.triage_events (
+       repo text NOT NULL, id text NOT NULL, ts bigint NOT NULL, data jsonb NOT NULL,
        PRIMARY KEY (repo, id))`,
   ];
 }
@@ -191,6 +195,19 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       const r = await sql(`SELECT sha, committed_at, created_at, graph FROM ${t("snapshots")} WHERE repo = $1 AND sha = $2`, [k(repo), sha]);
       const x = r[0];
       return x ? { sha: String(x.sha), ...(x.committed_at ? { committedAt: String(x.committed_at) } : {}), createdAt: Number(x.created_at), graph: x.graph as Snapshot["graph"] } : null;
+    },
+    async putTriageEvent(repo, e) {
+      await init();
+      await sql(`INSERT INTO ${t("triage_events")} (repo, id, ts, data) VALUES ($1, $2, $3, $4::jsonb)
+                 ON CONFLICT (repo, id) DO UPDATE SET ts = EXCLUDED.ts, data = EXCLUDED.data`, [k(repo), e.id, e.ts, JSON.stringify(e)]);
+      // keep only the most recent MAX_EVENTS rows for this repo: a live feed, not an audit trail
+      await sql(`DELETE FROM ${t("triage_events")} WHERE repo = $1 AND id NOT IN
+                 (SELECT id FROM ${t("triage_events")} WHERE repo = $1 ORDER BY ts DESC LIMIT $2)`, [k(repo), MAX_EVENTS]);
+    },
+    async getTriageEvents(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("triage_events")} WHERE repo = $1 ORDER BY ts`, [k(repo)]);
+      return r.map((x) => x.data as TriageEvent);
     },
   };
 }

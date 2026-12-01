@@ -137,6 +137,21 @@ no comment; the comment contains no source, patch or secret text (reuse the exis
 
 ## Y3: Make the Triage dashboard live
 
+Shipped: `src/lib/security/activity.ts` (`TriageEvent`, `buildTriageEvent`, `appendEvent`), `Persist.putTriageEvent`/
+`getTriageEvents` (all three adapters), `/api/security/triage/stream` (SSE, reusing the existing `poke()`/`nextPoke()`
+bus), `useTriageFeed` and the Activity section on `/triage`. See `docs/SECURITY-ANALYSIS.md`. Also fixed in passing
+(belongs to Y1, found while building this): the incremental merge no longer replaces an existing `CODE/no-auth-seen`
+exposure finding on a touched path, since the incremental pass cannot correctly re-derive it — see `docs/HEALTH.md`.
+
+**Acceptance gap, stated plainly**: the e2e test proves the real webhook → persist → SSE → UI → reload path end to
+end, but the mock GitHub fixture (`e2e/mock-github.mjs`) serves one static commit, so there is no way to make a real
+push produce a genuinely NEW finding in e2e without either mutating that shared fixture (risked destabilising the
+121 other e2e tests built on its exact, fixed content) or faking the result. The "deep-links correctly" and "a new
+event re-sorts the ranked list in place" sub-criteria are therefore proven at the unit level (the event carries the
+right ids; `reload()` is called on every event, which is what makes the existing ranked-list memo re-sort) rather
+than demonstrated live end-to-end with a real new finding. A mutable e2e fixture is tracked as B51, should this gap
+matter enough to close properly later.
+
 ```
 The SAME page Y0 built (`/triage?repo=`), not a second page: add a chronological, auto-updating activity feed to it
 — commit pushed → incremental scan ran → finding(s) found/fixed → triage verdict → simulation agent result, from

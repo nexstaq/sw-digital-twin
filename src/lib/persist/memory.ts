@@ -1,6 +1,7 @@
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { RETENTION_MS, type Persist, type Snapshot } from "./types";
@@ -37,6 +38,7 @@ export function memoryPersist(): Persist {
   const doms = new Map<string, DomainEntry[]>();
   const sched = new Map<string, Schedule>();
   const acc = new Map<string, AccessSettings>();
+  const events = new Map<string, TriageEvent[]>();
   const k = (r: string) => r.toLowerCase();
   return {
     async getAccess(repo) { return { ...(acc.get(k(repo)) ?? {}) }; },
@@ -65,5 +67,7 @@ export function memoryPersist(): Persist {
     async putSnapshot(repo, s) { (snaps.get(k(repo)) ?? snaps.set(k(repo), new Map()).get(k(repo))!).set(s.sha, s); },
     async listSnapshots(repo) { return [...(snaps.get(k(repo))?.values() ?? [])].map((s) => ({ sha: s.sha, committedAt: s.committedAt, createdAt: s.createdAt })).sort((a, b) => a.createdAt - b.createdAt); },
     async getSnapshot(repo, sha) { return snaps.get(k(repo))?.get(sha) ?? null; },
+    async putTriageEvent(repo, e) { events.set(k(repo), appendEvent(events.get(k(repo)) ?? [], e)); },
+    async getTriageEvents(repo) { return structuredClone(events.get(k(repo)) ?? []); },
   };
 }

@@ -74,8 +74,22 @@ can reuse it untouched. `security/triage.ts` is the only caller so far: it score
 severity + verdict combinator, never changed) adding two things `rank()` doesn't look at — sitting on a real chain to a
 crown jewel, and being a detection gap — each reason grounded in a real field already on the finding (its own `reason`, or
 the simulation's `summary`), never an invented claim. A finding on more than one path groups under the highest-risk one.
-`priority()`/`rank()`/the safety score are asserted unchanged by a test. No new API route: the page reuses `useSecurity()`'s
-already-loaded graph and finding set client-side, the same way the Security page's own attack-path card does.
+`priority()`/`rank()`/the safety score are asserted unchanged by a test. No new API route for the ranked list itself: the page
+reuses `useSecurity()`'s already-loaded graph and finding set client-side, the same way the Security page's own attack-path
+card does.
+
+#### Live feed (`src/lib/security/activity.ts`, `/api/security/triage/stream`, Y3)
+The SAME `/triage` page, not a second one: a chronological feed of every incremental scan (push or pull request, Y1/Y2),
+above the ranked list. `activity.ts` builds one `TriageEvent` per scan — only ids and a plain-language headline, never a
+finding's own text — and `Persist.putTriageEvent`/`getTriageEvents` store the last `MAX_EVENTS` (200) per repo, the same
+append-and-cap shape `mergeBuckets` already uses for runtime telemetry. The webhook route (`Y1`/`Y2`) appends one after each
+scan and `poke()`s the repo (the same in-process bus `src/lib/github/bus.ts` already used for live health); the stream
+route wakes on that poke, sends the stored history first (so a reload shows it without re-running anything), then every new
+event as it lands, or a `tick` so the client knows the connection is alive. A feed entry deep-links into the SAME
+`FindingPanel`/map-highlight the ranked list already uses, and only when the finding is still in the loaded set (a PR's
+scan is never persisted, so its findings are not there to open); a push event IS persisted, so reloading the Security
+page's own finding set — which `reload()` does on every new event — re-sorts the ranked list in place, no second data
+model. Needs push access, same as the rest of the page; never reachable through a share link.
 
 ### Reports (`report.ts`, `/api/security/report`)
 `format=html` (print-ready; use the browser's Save as PDF), `format=sarif` (SARIF 2.1.0 with CWE tags and GitHub's `security-severity`,
