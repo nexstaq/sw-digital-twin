@@ -8,12 +8,17 @@ const panel = (page: Page) => page.getByRole("dialog", { name: /^Finding:/ });
 const WEBHOOK_SECRET = "e2e-webhook-secret"; // matches playwright.config.ts's env for the app server
 const sign = (body: string) => `sha256=${createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex")}`;
 
+let pushCount = 0;
 /** Delivers a signed `push` webhook for acme/shop's default branch, the same shape GitHub itself sends. */
-function postPush(request: APIRequestContext, files: { added?: string[]; removed?: string[]; modified?: string[] }) {
+function postPush(request: APIRequestContext, files: { added?: string[]; removed?: string[]; modified?: string[]; message?: string; authorLogin?: string }) {
+  const sha = (++pushCount).toString(16).padStart(40, "0");
   const body = JSON.stringify({
-    ref: "refs/heads/main", after: "f".repeat(40),
+    ref: "refs/heads/main", after: sha,
     repository: { full_name: "acme/shop", default_branch: "main" },
-    commits: [{ added: files.added ?? [], removed: files.removed ?? [], modified: files.modified ?? [] }],
+    commits: [{
+      added: files.added ?? [], removed: files.removed ?? [], modified: files.modified ?? [],
+      ...(files.message ? { message: files.message } : {}), ...(files.authorLogin ? { author: { username: files.authorLogin } } : {}),
+    }],
   });
   return request.post("/api/webhooks/github", { headers: { "content-type": "application/json", "x-github-event": "push", "x-hub-signature-256": sign(body) }, data: body });
 }
@@ -100,6 +105,45 @@ test("a push delivered through the real webhook appears in the live feed via SSE
   await expect(page.getByLabel("Activity")).toContainText("No new findings", { timeout: 15_000 });
   const after = (await (await page.request.get("/api/security/findings?repo=acme/shop")).json()) as { set: { findings: unknown[] } };
   expect(after.set.findings.length).toBe(before.set.findings.length); // the reload read stored history; it never triggered a scan
+});
+
+test("a commit's Co-authored-by trailer tags the live feed with the agent (Z0)", async ({ page, request }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/shop");
+  await page.goto("/security?repo=acme/shop");
+  await page.getByLabel("Security posture").getByRole("button", { name: /Run security scan|Scan again/ }).click();
+  await expect(page.getByLabel("Security posture").getByRole("button", { name: "Scan again" })).toBeEnabled({ timeout: 30_000 });
+
+  await page.goto("/triage?repo=acme/shop");
+  const activity = page.getByLabel("Activity");
+  await expect(activity).toContainText(/Live\. Nothing has happened yet\.|No new finding|fixed/, { timeout: 15_000 });
+
+  await postPush(request, { modified: ["app/api/orders/route.ts"], message: "fix: typo\n\nCo-authored-by: Claude <noreply@anthropic.com>" });
+  await expect(activity).toContainText("Claude Code", { timeout: 15_000 });
+});
+
+test("a maintainer can allow-list their own agent account without a deploy, and it takes effect on the next push", async ({ page, request }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/shop");
+  await page.goto("/security?repo=acme/shop");
+  await page.getByLabel("Security posture").getByRole("button", { name: /Run security scan|Scan again/ }).click();
+  await expect(page.getByLabel("Security posture").getByRole("button", { name: "Scan again" })).toBeEnabled({ timeout: 30_000 });
+
+  await page.goto("/triage?repo=acme/shop");
+  await page.getByRole("button", { name: /Known agent accounts/ }).click();
+  await page.getByPlaceholder("account-name[bot]").fill("our-internal-bot");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByLabel("Allow-listed accounts")).toContainText("our-internal-bot");
+
+  const activity = page.getByLabel("Activity");
+  await expect(activity).toContainText(/Live\. Nothing has happened yet\.|No new finding|fixed/, { timeout: 15_000 });
+  await postPush(request, { modified: ["app/api/orders/route.ts"], authorLogin: "our-internal-bot" });
+  await expect(activity).toContainText("our-internal-bot", { timeout: 15_000 });
+});
+
+test("the agent allow-list API needs push access", async ({ request }) => {
+  const anon = await request.get("/api/security/agents?repo=acme/vault");
+  expect(anon.status()).toBe(401);
 });
 
 test("the live-feed stream needs push access, same as the rest of the Triage page", async ({ request }) => {

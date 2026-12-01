@@ -32,6 +32,9 @@ export interface Persist {
   /** domains maintainers asked us to test, with their ownership proof (the token is public by design) */
   getDomains(repo: string): Promise<DomainEntry[]>;
   putDomains(repo: string, domains: DomainEntry[]): Promise<void>;
+  /** account/co-author names a maintainer has told us to recognise as an agent, on top of the built-in known ones (Z0) */
+  getAgentAllowlist(repo: string): Promise<string[]>;
+  putAgentAllowlist(repo: string, names: string[]): Promise<void>;
   /** who may open each view of the repo; only the choices a maintainer made (the rest are the views' defaults) */
   getAccess(repo: string): Promise<AccessSettings>;
   putAccess(repo: string, settings: AccessSettings): Promise<void>;

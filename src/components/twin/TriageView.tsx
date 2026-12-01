@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldCheck, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldCheck, WifiOff } from "lucide-react";
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
+import type { AgentMatch } from "@/lib/github/agent";
 import type { TriageEvent } from "@/lib/security/activity";
 import { posture } from "@/lib/security/map";
 import { pathHighlight } from "@/lib/security/paths";
 import { securityTriage, type TriageChain, type TriageRow } from "@/lib/security/triage";
 import type { Finding, FindingSet } from "@/lib/security/types";
 import { useTwin } from "@/lib/store";
+import { AgentAllowlist } from "./AgentAllowlist";
 import { Canvas } from "./Canvas";
 import { FindingPanel } from "./FindingPanel";
 import { GradeRing, SeverityBadge } from "./securityUi";
@@ -29,14 +31,23 @@ function Message({ icon, title, children }: { icon: React.ReactNode; title: stri
   );
 }
 
+/** Who (if anyone) introduced a finding, at a glance (Z0). A low-confidence tag reads differently: we saw an automated account, not which tool. */
+function AgentTag({ agent }: { agent: AgentMatch }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${agent.confidence === "high" ? "bg-accent/15 text-accent" : "bg-raised text-ink-faint"}`} title={agent.confidence === "high" ? `Introduced by ${agent.name}` : agent.name}>
+      <Bot size={10} aria-hidden /> {agent.name}
+    </span>
+  );
+}
+
 /** One finding row inside a chain or the ungrouped list, with the reasons it was ranked where it is. */
-function TriageFinding({ row, onOpen }: { row: TriageRow; onOpen: (f: Finding) => void }) {
+function TriageFinding({ row, onOpen, agent }: { row: TriageRow; onOpen: (f: Finding) => void; agent?: AgentMatch }) {
   const f = row.finding;
   return (
     <button onClick={() => onOpen(f)} className="flex w-full items-start gap-2 rounded-lg bg-raised px-2.5 py-2 text-left hover:ring-1 hover:ring-accent/50">
       <SeverityBadge severity={f.severity} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs text-ink">{f.title}</span>
+        <span className="flex items-start justify-between gap-1.5"><span className="block truncate text-xs text-ink">{f.title}</span>{agent && <AgentTag agent={agent} />}</span>
         <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-ink-faint">{row.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       </span>
     </button>
@@ -44,7 +55,7 @@ function TriageFinding({ row, onOpen }: { row: TriageRow; onOpen: (f: Finding) =
 }
 
 /** A chain: the route an outsider could walk, then every finding on it, worst-ranked first. */
-function ChainCard({ c, label, active, onShow, onOpen }: { c: TriageChain; label: (id: string) => string; active: boolean; onShow: () => void; onOpen: (f: Finding) => void }) {
+function ChainCard({ c, label, active, onShow, onOpen, agentFor }: { c: TriageChain; label: (id: string) => string; active: boolean; onShow: () => void; onOpen: (f: Finding) => void; agentFor: (id: string) => AgentMatch | undefined }) {
   const [open, setOpen] = useState(true);
   return (
     <li className={`rounded-lg border p-2.5 ${active ? "border-failing/60 bg-failing/10" : "border-line bg-raised"}`}>
@@ -60,7 +71,7 @@ function ChainCard({ c, label, active, onShow, onOpen }: { c: TriageChain; label
         <button onClick={onShow} className="flex items-center gap-1 text-[11px] text-accent hover:underline"><Crosshair size={11} aria-hidden /> Show on map</button>
         <button onClick={() => setOpen((v) => !v)} className="text-[11px] text-ink-faint hover:text-ink">{open ? "Collapse" : `${c.rows.length} finding${c.rows.length === 1 ? "" : "s"}`}</button>
       </div>
-      {open && <div className="mt-2 space-y-1.5">{c.rows.map((r) => <TriageFinding key={r.finding.id} row={r} onOpen={onOpen} />)}</div>}
+      {open && <div className="mt-2 space-y-1.5">{c.rows.map((r) => <TriageFinding key={r.finding.id} row={r} onOpen={onOpen} agent={agentFor(r.finding.id)} />)}</div>}
     </li>
   );
 }
@@ -81,7 +92,7 @@ function FeedEntry({ e, onOpen, canOpen }: { e: TriageEvent; onOpen: (id: string
     <>
       <Icon size={12} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block text-ink">{e.headline}{e.kind === "pull_request" && e.prNumber ? ` (PR #${e.prNumber})` : ""}</span>
+        <span className="flex items-start justify-between gap-1.5"><span className="block text-ink">{e.headline}{e.kind === "pull_request" && e.prNumber ? ` (PR #${e.prNumber})` : ""}</span>{e.agent && <AgentTag agent={e.agent} />}</span>
         <span className="block text-[10px] text-ink-faint">{timeAgo(e.ts)}</span>
       </span>
     </>
@@ -117,6 +128,13 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
     if (f) { setOpen(f); locate(f); }
   };
   const canOpenFromFeed = (findingId: string) => !!set?.findings.some((x) => x.id === findingId);
+  // which agent (if any) introduced a finding, at a glance: the latest event naming it wins, in case more than one ever does
+  const agentByFindingId = useMemo(() => {
+    const m = new Map<string, AgentMatch>();
+    for (const e of feed.events) if (e.agent) for (const id of e.newIds) m.set(id, e.agent);
+    return m;
+  }, [feed.events]);
+  const agentFor = (id: string) => agentByFindingId.get(id);
 
   return (
     <div className="relative">
@@ -148,15 +166,16 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
         {t.chains.length > 0 && (
           <section aria-label="Attack chains">
             <h3 className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-faint"><ListOrdered size={12} aria-hidden /> Chains, worst first</h3>
-            <ul className="space-y-1.5">{t.chains.map((c) => <ChainCard key={c.key} c={c} label={labelOf} active={activeKey === c.key} onShow={() => useTwin.getState().setHighlight(pathHighlight(c.path, graph))} onOpen={(f) => { setOpen(f); locate(f); }} />)}</ul>
+            <ul className="space-y-1.5">{t.chains.map((c) => <ChainCard key={c.key} c={c} label={labelOf} active={activeKey === c.key} onShow={() => useTwin.getState().setHighlight(pathHighlight(c.path, graph))} onOpen={(f) => { setOpen(f); locate(f); }} agentFor={agentFor} />)}</ul>
           </section>
         )}
         {t.ungrouped.length > 0 && (
           <section aria-label="Other findings">
             <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-faint">Not on a chain</h3>
-            <div className="space-y-1.5">{t.ungrouped.map((r) => <TriageFinding key={r.finding.id} row={r} onOpen={(f) => { setOpen(f); locate(f); }} />)}</div>
+            <div className="space-y-1.5">{t.ungrouped.map((r) => <TriageFinding key={r.finding.id} row={r} onOpen={(f) => { setOpen(f); locate(f); }} agent={agentFor(r.finding.id)} />)}</div>
           </section>
         )}
+        <AgentAllowlist repo={repo} />
       </div>
       {open && set && <FindingPanel finding={open} repo={repo} sha={set.sha} onClose={() => setOpen(null)} onLocate={() => locate(open)} />}
     </div>

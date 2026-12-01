@@ -71,6 +71,15 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect((await p.getDomains("acme/shop")).map((x) => x.domain)).toEqual(["staging.example.com", "b.example.com"]);
     expect(await p.getDomains("other/repo")).toEqual([]);
   });
+  it("stores the agent allow-list per repo (case-insensitive), replacing it wholesale", async () => {
+    const p = make();
+    expect(await p.getAgentAllowlist("acme/shop")).toEqual([]);
+    await p.putAgentAllowlist("Acme/Shop", ["our-internal-bot"]);
+    expect(await p.getAgentAllowlist("acme/shop")).toEqual(["our-internal-bot"]);
+    await p.putAgentAllowlist("acme/shop", ["a", "b"]);
+    expect(await p.getAgentAllowlist("acme/shop")).toEqual(["a", "b"]);
+    expect(await p.getAgentAllowlist("other/repo")).toEqual([]);
+  });
   it("stores overrides per repo (case-insensitive) and replaces them wholesale", async () => {
     const p = make();
     expect(await p.getOverrides("acme/shop")).toEqual({});

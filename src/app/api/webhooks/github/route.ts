@@ -1,4 +1,5 @@
 import { appOrigin } from "@/lib/auth/origin";
+import { detectAgent, pullRequestAgentSignals, pushAgentSignals } from "@/lib/github/agent";
 import { poke } from "@/lib/github/bus";
 import { tokenFor } from "@/lib/github/app";
 import { upsertCheckRun, upsertPrComment } from "@/lib/github/checks";
@@ -53,7 +54,11 @@ export async function POST(req: Request) {
         const result = await runIncrementalScan({ repo: diff.repo, sha: diff.sha, token, files: diff.files });
         incremental = { ran: !!result };
         await upsertCheckRun({ repo: diff.repo, sha: diff.sha, token, appOrigin: origin, report: result });
-        if (result) { await persist().putTriageEvent(diff.repo, buildTriageEvent({ kind: "push" }, result)); poke(diff.repo); }
+        if (result) {
+          const agent = detectAgent(pushAgentSignals(payload), await persist().getAgentAllowlist(diff.repo));
+          await persist().putTriageEvent(diff.repo, buildTriageEvent({ kind: "push", agent }, result));
+          poke(diff.repo);
+        }
       }
     } else if (event === "pull_request") {
       const pr = prEvent(payload);
@@ -66,7 +71,11 @@ export async function POST(req: Request) {
         incremental = { ran: !!result };
         await upsertCheckRun({ repo: pr.repo, sha: pr.sha, token, appOrigin: origin, report: result });
         await upsertPrComment({ repo: pr.repo, prNumber: pr.number, token, appOrigin: origin, report: result });
-        if (result) { await persist().putTriageEvent(pr.repo, buildTriageEvent({ kind: "pull_request", prNumber: pr.number }, result)); poke(pr.repo); }
+        if (result) {
+          const agent = detectAgent(pullRequestAgentSignals(payload), await persist().getAgentAllowlist(pr.repo));
+          await persist().putTriageEvent(pr.repo, buildTriageEvent({ kind: "pull_request", prNumber: pr.number, agent }, result));
+          poke(pr.repo);
+        }
       }
     }
   } catch (e) { incremental = { ran: false, error: e instanceof Error ? e.message : "The incremental scan failed." }; }

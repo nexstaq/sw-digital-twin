@@ -42,6 +42,8 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
     },
     async getDomains(repo) { return readJson<DomainEntry[]>(path.join(/*turbopackIgnore: true*/ dir(repo), "domains.json"), []); },
     async putDomains(repo, d) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "domains.json"), d); },
+    async getAgentAllowlist(repo) { return readJson<string[]>(path.join(/*turbopackIgnore: true*/ dir(repo), "agent-allowlist.json"), []); },
+    async putAgentAllowlist(repo, names) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "agent-allowlist.json"), names); },
     async getFindings(repo) { return readJson<FindingSet | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "findings.json"), null); },
     async putFindings(repo, set) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "findings.json"), set); },
     async getOverrides(repo) { return readJson<Overrides>(path.join(/*turbopackIgnore: true*/ dir(repo), "overrides.json"), {}); },

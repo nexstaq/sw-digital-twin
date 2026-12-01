@@ -176,6 +176,10 @@ share-exclusion test in this project).
 
 ## Z0: Tag agent-authored commits and PRs
 
+Shipped: `src/lib/github/agent.ts` (`detectAgent`, `pushAgentSignals`, `pullRequestAgentSignals`), `Persist.getAgentAllowlist`/
+`putAgentAllowlist` (all three adapters), `/api/security/agents` (GET/PUT), the `AgentAllowlist` editor and the `AgentTag`
+badge on both the ranked list and the live feed on `/triage`. See `docs/SECURITY-ANALYSIS.md`.
+
 ```
 Recognise when a commit or PR was authored by an AI coding agent (Cursor, Devin, GitHub Copilot workspace, Claude
 Code, or a generic bot), from signals already present on the commit/PR the webhook (Y1) already receives: a

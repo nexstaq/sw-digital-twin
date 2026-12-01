@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/github/app", () => ({ tokenFor: vi.fn(async () => "tok") }));
 vi.mock("@/lib/security/incremental", () => ({ runIncrementalScan: vi.fn(async () => ({ repo: "acme/shop", sha: "a".repeat(40), changedFiles: [], affectedNodes: [], newOrChanged: [], fixed: [] })) }));
-vi.mock("@/lib/persist", () => ({ persist: () => ({ putTriageEvent: mockPutTriageEvent }) }));
+vi.mock("@/lib/persist", () => ({ persist: () => ({ putTriageEvent: mockPutTriageEvent, getAgentAllowlist: mockGetAgentAllowlist }) }));
 vi.mock("@/lib/github/checks", () => ({ upsertCheckRun: vi.fn(async () => undefined), upsertPrComment: vi.fn(async () => undefined) }));
 vi.mock("@/lib/github/pull-request", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/github/pull-request")>()), prFiles: vi.fn(async () => ({ added: ["new.ts"], removed: [], modified: [] })) }));
 
@@ -14,6 +14,7 @@ import { runIncrementalScan } from "@/lib/security/incremental";
 import { POST } from "./route";
 
 const mockPutTriageEvent = vi.fn(async () => undefined);
+const mockGetAgentAllowlist = vi.fn(async () => [] as string[]);
 
 const SECRET = "whsec";
 const SHA = "a".repeat(40);
@@ -42,7 +43,8 @@ const pullRequest = (over: Record<string, unknown> = {}) => ({
 describe("POST /api/webhooks/github", () => {
   beforeEach(() => {
     process.env.GITHUB_WEBHOOK_SECRET = SECRET;
-    for (const m of [runIncrementalScan, tokenFor, upsertCheckRun, upsertPrComment, prFiles, mockPutTriageEvent]) vi.mocked(m).mockClear();
+    for (const m of [runIncrementalScan, tokenFor, upsertCheckRun, upsertPrComment, prFiles, mockPutTriageEvent, mockGetAgentAllowlist]) vi.mocked(m).mockClear();
+    mockGetAgentAllowlist.mockResolvedValue([]);
   });
   afterEach(() => { delete process.env.GITHUB_WEBHOOK_SECRET; });
 
@@ -81,6 +83,20 @@ describe("POST /api/webhooks/github", () => {
       expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA, token: "tok" }));
       expect(upsertPrComment).not.toHaveBeenCalled(); // a push has no PR to comment on
       expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ kind: "push", sha: SHA }));
+    });
+    it("tags the feed event with the agent a commit's Co-authored-by trailer names (Z0)", async () => {
+      await send(push({ commits: [{ added: ["new.ts"], removed: [], modified: [], message: "fix\n\nCo-authored-by: Claude <noreply@anthropic.com>" }] }));
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ agent: { name: "Claude Code", confidence: "high" } }));
+    });
+    it("consults the repo's own agent allow-list, which a maintainer can change without a deploy", async () => {
+      mockGetAgentAllowlist.mockResolvedValueOnce(["our-internal-bot"]);
+      await send(push({ commits: [{ added: ["new.ts"], removed: [], modified: [], author: { username: "our-internal-bot" } }] }));
+      expect(mockGetAgentAllowlist).toHaveBeenCalledWith("acme/shop");
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ agent: { name: "our-internal-bot", confidence: "high" } }));
+    });
+    it("leaves an ordinary human push untagged", async () => {
+      await send(push());
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.not.objectContaining({ agent: expect.anything() }));
     });
     it("a push to a non-default branch never triggers a scan", async () => {
       const r = await send(push({ ref: "refs/heads/feature" }));
@@ -122,6 +138,10 @@ describe("POST /api/webhooks/github", () => {
       expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA }));
       expect(upsertPrComment).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", prNumber: 7 }));
       expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ kind: "pull_request", prNumber: 7, sha: SHA }));
+    });
+    it("tags the feed event from a PR label naming a known agent", async () => {
+      await send(pullRequest({ pull_request: { head: { sha: SHA }, labels: [{ name: "copilot" }] } }), { event: "pull_request" });
+      expect(mockPutTriageEvent).toHaveBeenCalledWith("acme/shop", expect.objectContaining({ agent: { name: "GitHub Copilot", confidence: "high" } }));
     });
     it("an action that cannot change the diff (closed, labeled) never triggers a scan", async () => {
       const r = await send(pullRequest({ action: "closed" }), { event: "pull_request" });

@@ -34,6 +34,7 @@ export function ddl(schema: string): string[] {
        PRIMARY KEY (repo, sha))`,
     `CREATE TABLE IF NOT EXISTS ${s}.mappings (repo text PRIMARY KEY, mappings jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.domains (repo text PRIMARY KEY, data jsonb NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.agent_allowlist (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.access (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.schedules (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.findings (repo text PRIMARY KEY, data jsonb NOT NULL)`,
@@ -98,6 +99,15 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
     async putDomains(repo, d) {
       await init();
       await sql(`INSERT INTO ${t("domains")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(d)]);
+    },
+    async getAgentAllowlist(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("agent_allowlist")} WHERE repo = $1`, [k(repo)]);
+      return (r[0]?.data as string[] | undefined) ?? [];
+    },
+    async putAgentAllowlist(repo, names) {
+      await init();
+      await sql(`INSERT INTO ${t("agent_allowlist")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(names)]);
     },
     async getFindings(repo) {
       await init();

@@ -32,6 +32,12 @@ describe("buildTriageEvent", () => {
     const b = buildTriageEvent({ kind: "push" }, result({ sha: "b".repeat(40) }), 1000);
     expect(a.id).not.toBe(b.id);
   });
+  it("carries the agent tag only when one was detected, never a bare absent field", () => {
+    expect(buildTriageEvent({ kind: "push" }, result(), 1000).agent).toBeUndefined();
+    expect(buildTriageEvent({ kind: "push", agent: null }, result(), 1000).agent).toBeUndefined();
+    const e = buildTriageEvent({ kind: "push", agent: { name: "Claude Code", confidence: "high" } }, result(), 1000);
+    expect(e.agent).toEqual({ name: "Claude Code", confidence: "high" });
+  });
 });
 
 describe("appendEvent", () => {

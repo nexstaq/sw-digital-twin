@@ -91,6 +91,17 @@ scan is never persisted, so its findings are not there to open); a push event IS
 page's own finding set — which `reload()` does on every new event — re-sorts the ranked list in place, no second data
 model. Needs push access, same as the rest of the page; never reachable through a share link.
 
+#### Agent tagging (`src/lib/github/agent.ts`, `/api/security/agents`, Z0)
+Which AI coding agent (if any) authored a commit or PR, shown on both the ranked list and the live feed, from signals
+already on the ONE webhook delivery Y1/Y2 already read — never a second, per-tool integration. `detectAgent()` checks,
+in order: a maintainer's own allow-list entry (`Persist.getAgentAllowlist`/`putAgentAllowlist`, edited from the Triage
+page itself, no deploy needed); a built-in pattern (Claude Code, GitHub Copilot, Cursor, Devin) matched against a
+commit's `Co-authored-by:` trailer, an author/sender login, or a PR label; otherwise, if the account is flagged as a
+bot/App (GitHub's own `sender.type`/`user.type`, or a login ending `[bot]`) but matches nothing known, a generic
+"an automated commit" at low confidence — never a guess at which tool, never silently dropped. An ordinary human
+commit gets no tag at all. The tag travels on the `TriageEvent` itself (`agent?: AgentMatch`); the ranked list looks
+up a finding's tag from whichever event's `newIds` named it, so adding this needed no change to `Finding` itself.
+
 ### Reports (`report.ts`, `/api/security/report`)
 `format=html` (print-ready; use the browser's Save as PDF), `format=sarif` (SARIF 2.1.0 with CWE tags and GitHub's `security-severity`,
 for code scanning and other tools), `format=json`. Push access only. All text is HTML-escaped (package names, paths and advisories

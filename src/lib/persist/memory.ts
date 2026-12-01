@@ -36,6 +36,7 @@ export function memoryPersist(): Persist {
   const shares = new Map<string, Share[]>();
   const found = new Map<string, FindingSet>();
   const doms = new Map<string, DomainEntry[]>();
+  const agents = new Map<string, string[]>();
   const sched = new Map<string, Schedule>();
   const acc = new Map<string, AccessSettings>();
   const events = new Map<string, TriageEvent[]>();
@@ -48,6 +49,8 @@ export function memoryPersist(): Persist {
     async listSchedules() { return [...sched].map(([repo, schedule]) => ({ repo, schedule: structuredClone(schedule) })); },
     async getDomains(repo) { return structuredClone(doms.get(k(repo)) ?? []); },
     async putDomains(repo, d) { doms.set(k(repo), structuredClone(d)); },
+    async getAgentAllowlist(repo) { return [...(agents.get(k(repo)) ?? [])]; },
+    async putAgentAllowlist(repo, names) { agents.set(k(repo), [...names]); },
     async getFindings(repo) { return structuredClone(found.get(k(repo)) ?? null); },
     async putFindings(repo, set) { found.set(k(repo), structuredClone(set)); },
     async getOverrides(repo) { return structuredClone(ovr.get(k(repo)) ?? {}); },

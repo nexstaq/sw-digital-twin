@@ -1,3 +1,4 @@
+import type { AgentMatch } from "@/lib/github/agent";
 import type { IncrementalResult } from "./incremental";
 
 /** The most recent events kept per repo (newest last): a live feed, not an audit trail, so a count cap is enough. */
@@ -17,6 +18,8 @@ export interface TriageEvent {
   headline: string;
   newIds: string[];
   fixedIds: string[];
+  /** who (if anyone) looks like the author, per src/lib/github/agent.ts (Z0). Absent means no agent signal was found. */
+  agent?: AgentMatch;
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -29,10 +32,11 @@ function headlineFor(result: IncrementalResult): string {
 }
 
 /** Builds the feed entry for one incremental scan. Pure: the caller decides when and whether to persist it. */
-export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number }, result: IncrementalResult, now = Date.now()): TriageEvent {
+export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null }, result: IncrementalResult, now = Date.now()): TriageEvent {
   return {
     id: `${result.sha}:${ctx.kind}:${now}`, ts: now, kind: ctx.kind, sha: result.sha, prNumber: ctx.prNumber,
     headline: headlineFor(result), newIds: result.newOrChanged.map((f) => f.id), fixedIds: result.fixed,
+    ...(ctx.agent ? { agent: ctx.agent } : {}),
   };
 }
 
