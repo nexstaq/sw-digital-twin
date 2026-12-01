@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/github/app", () => ({ tokenFor: vi.fn(async () => "tok") }));
 vi.mock("@/lib/security/incremental", () => ({ runIncrementalScan: vi.fn(async () => ({ repo: "acme/shop", sha: "a".repeat(40), changedFiles: [], affectedNodes: [], newOrChanged: [], fixed: [] })) }));
-vi.mock("@/lib/persist", () => ({ persist: () => ({ putTriageEvent: mockPutTriageEvent, getAgentAllowlist: mockGetAgentAllowlist }) }));
+vi.mock("@/lib/persist", () => ({ persist: () => ({ putTriageEvent: mockPutTriageEvent, getAgentAllowlist: mockGetAgentAllowlist, getGatePolicy: async () => null, getGateOverrides: async () => ({}) }) }));
 vi.mock("@/lib/github/checks", () => ({ upsertCheckRun: vi.fn(async () => undefined), upsertPrComment: vi.fn(async () => undefined) }));
 vi.mock("@/lib/github/pull-request", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/github/pull-request")>()), prFiles: vi.fn(async () => ({ added: ["new.ts"], removed: [], modified: [] })) }));
 

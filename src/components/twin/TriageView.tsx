@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Bot, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldCheck, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ArrowRight, Bot, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldAlert, ShieldCheck, WifiOff } from "lucide-react";
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
 import type { AgentMatch } from "@/lib/github/agent";
 import type { TriageEvent } from "@/lib/security/activity";
+import type { GateOverride } from "@/lib/security/gate";
 import { posture } from "@/lib/security/map";
 import { pathHighlight } from "@/lib/security/paths";
 import { securityTriage, type TriageChain, type TriageRow } from "@/lib/security/triage";
@@ -14,6 +15,7 @@ import { useTwin } from "@/lib/store";
 import { AgentAllowlist } from "./AgentAllowlist";
 import { Canvas } from "./Canvas";
 import { FindingPanel } from "./FindingPanel";
+import { SecurityGate } from "./SecurityGate";
 import { GradeRing, SeverityBadge } from "./securityUi";
 import { useSecurity } from "./useSecurity";
 import { useTriageFeed } from "./useTriageFeed";
@@ -84,8 +86,20 @@ const timeAgo = (ts: number) => {
   return `${Math.round(s / 86_400)}d ago`;
 };
 
+/** The gate's verdict on a feed entry (Z1): blocked and waiting, or already overridden by a named human. Never a bare pass-through. */
+function GateNotice({ e, override, onOverride, overriding }: { e: TriageEvent; override: GateOverride | undefined; onOverride: () => void; overriding: boolean }) {
+  if (!e.gate?.blocked) return null;
+  const overridden = override?.sha === e.sha;
+  return (
+    <div className={`mt-1 flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[10px] ${overridden ? "bg-nominal/10 text-nominal" : "bg-failing/10 text-failing"}`}>
+      <span className="flex items-center gap-1"><ShieldAlert size={10} aria-hidden /> {overridden ? `Overridden by @${override!.approvedBy}` : `Blocked: ${e.gate.reason}`}</span>
+      {!overridden && <button onClick={onOverride} disabled={overriding} className="shrink-0 rounded-full border border-failing/40 px-1.5 py-0.5 font-medium hover:bg-failing/15 disabled:opacity-50">Override</button>}
+    </div>
+  );
+}
+
 /** One line of the live feed: what happened, when, and (only when the finding is still in the loaded set) a way in. */
-function FeedEntry({ e, onOpen, canOpen }: { e: TriageEvent; onOpen: (id: string) => void; canOpen: (id: string) => boolean }) {
+function FeedEntry({ e, onOpen, canOpen, override, onOverride, overriding }: { e: TriageEvent; onOpen: (id: string) => void; canOpen: (id: string) => boolean; override: GateOverride | undefined; onOverride: () => void; overriding: boolean }) {
   const clickable = e.newIds.some(canOpen);
   const Icon = e.kind === "pull_request" ? GitPullRequest : GitCommitHorizontal;
   const body = (
@@ -94,6 +108,7 @@ function FeedEntry({ e, onOpen, canOpen }: { e: TriageEvent; onOpen: (id: string
       <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-1.5"><span className="block text-ink">{e.headline}{e.kind === "pull_request" && e.prNumber ? ` (PR #${e.prNumber})` : ""}</span>{e.agent && <AgentTag agent={e.agent} />}</span>
         <span className="block text-[10px] text-ink-faint">{timeAgo(e.ts)}</span>
+        <GateNotice e={e} override={override} onOverride={onOverride} overriding={overriding} />
       </span>
     </>
   );
@@ -136,6 +151,23 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
   }, [feed.events]);
   const agentFor = (id: string) => agentByFindingId.get(id);
 
+  const [overrides, setOverrides] = useState<Record<string, GateOverride>>({});
+  const loadOverrides = useCallback(async () => {
+    const r = await fetch(`/api/security/gate-override?repo=${encodeURIComponent(repo)}`, { cache: "no-store" });
+    const d = (await r.json().catch(() => null)) as { overrides?: Record<string, GateOverride> } | null;
+    if (r.ok && d) setOverrides(d.overrides ?? {});
+  }, [repo]);
+  useEffect(() => { void loadOverrides(); }, [loadOverrides]); // eslint-disable-line react-hooks/set-state-in-effect
+  const [overriding, setOverriding] = useState<string | null>(null);
+  const override = async (e: TriageEvent) => {
+    if (!e.prNumber) return;
+    setOverriding(e.id);
+    try {
+      await fetch("/api/security/gate-override", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo, prNumber: e.prNumber, sha: e.sha }) });
+      await loadOverrides();
+    } finally { setOverriding(null); }
+  };
+
   return (
     <div className="relative">
       <Canvas
@@ -159,7 +191,7 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
           {feed.state.kind === "live" && feed.events.length === 0 && <p role="status" className="text-ink-faint">Live. Nothing has happened yet.</p>}
           {feed.events.length > 0 && (
             <div role="status" className="space-y-1.5">
-              {[...feed.events].reverse().slice(0, 20).map((e) => <FeedEntry key={e.id} e={e} onOpen={openFromFeed} canOpen={canOpenFromFeed} />)}
+              {[...feed.events].reverse().slice(0, 20).map((e) => <FeedEntry key={e.id} e={e} onOpen={openFromFeed} canOpen={canOpenFromFeed} override={e.prNumber !== undefined ? overrides[String(e.prNumber)] : undefined} onOverride={() => void override(e)} overriding={overriding === e.id} />)}
             </div>
           )}
         </section>
@@ -176,6 +208,7 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
           </section>
         )}
         <AgentAllowlist repo={repo} />
+        <SecurityGate repo={repo} />
       </div>
       {open && set && <FindingPanel finding={open} repo={repo} sha={set.sha} onClose={() => setOpen(null)} onLocate={() => locate(open)} />}
     </div>

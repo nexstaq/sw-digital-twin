@@ -80,6 +80,27 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(await p.getAgentAllowlist("acme/shop")).toEqual(["a", "b"]);
     expect(await p.getAgentAllowlist("other/repo")).toEqual([]);
   });
+  it("stores the gate policy per repo (case-insensitive), absent until set", async () => {
+    const p = make();
+    expect(await p.getGatePolicy("acme/shop")).toBeNull();
+    const policy = { enabled: true, minSeverity: "high" as const, crownPath: true, undetectedPrivileged: false };
+    await p.putGatePolicy("Acme/Shop", policy);
+    expect(await p.getGatePolicy("acme/shop")).toEqual(policy);
+    expect(await p.getGatePolicy("other/repo")).toBeNull();
+  });
+  it("stores a gate override per PR number, and null removes it", async () => {
+    const p = make();
+    expect(await p.getGateOverrides("acme/shop")).toEqual({});
+    const o1 = { sha: "a".repeat(40), approvedBy: "ada", approvedAt: 1 };
+    await p.putGateOverride("Acme/Shop", 7, o1);
+    expect(await p.getGateOverrides("acme/shop")).toEqual({ "7": o1 });
+    const o2 = { sha: "b".repeat(40), approvedBy: "ada", approvedAt: 2 };
+    await p.putGateOverride("acme/shop", 9, o2);
+    expect(await p.getGateOverrides("acme/shop")).toEqual({ "7": o1, "9": o2 });
+    await p.putGateOverride("acme/shop", 7, null);
+    expect(await p.getGateOverrides("acme/shop")).toEqual({ "9": o2 });
+    expect(await p.getGateOverrides("other/repo")).toEqual({});
+  });
   it("stores overrides per repo (case-insensitive) and replaces them wholesale", async () => {
     const p = make();
     expect(await p.getOverrides("acme/shop")).toEqual({});

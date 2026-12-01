@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { TriageEvent } from "@/lib/security/activity";
+import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 
@@ -51,6 +52,12 @@ export interface Persist {
   /** the Triage dashboard's live feed: one incremental scan's result, oldest first. Append-only, capped at MAX_EVENTS. */
   putTriageEvent(repo: string, event: TriageEvent): Promise<void>;
   getTriageEvents(repo: string): Promise<TriageEvent[]>;
+  /** the security gate for agent-authored PRs (Z1); absent means the gate is off (DEFAULT_GATE_POLICY) */
+  getGatePolicy(repo: string): Promise<GatePolicy | null>;
+  putGatePolicy(repo: string, policy: GatePolicy): Promise<void>;
+  /** a human's override past the gate, keyed by PR number; null removes it */
+  getGateOverrides(repo: string): Promise<Record<string, GateOverride>>;
+  putGateOverride(repo: string, prNumber: number, override: GateOverride | null): Promise<void>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

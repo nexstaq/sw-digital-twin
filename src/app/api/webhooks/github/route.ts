@@ -7,6 +7,7 @@ import { prEvent, prFiles } from "@/lib/github/pull-request";
 import { pushDiff, repoOfEvent, verifySignature } from "@/lib/github/webhook";
 import { persist } from "@/lib/persist";
 import { buildTriageEvent } from "@/lib/security/activity";
+import { DEFAULT_GATE_POLICY, evaluateGate } from "@/lib/security/gate";
 import { runIncrementalScan, type IncrementalResult } from "@/lib/security/incremental";
 
 // generous enough for an incremental scan's clone + re-analyze of a small diff (see src/lib/security/incremental.ts);
@@ -69,11 +70,19 @@ export async function POST(req: Request) {
         let result: IncrementalResult | null = null;
         if (touched) result = await runIncrementalScan({ repo: pr.repo, sha: pr.sha, token, files, persist: false });
         incremental = { ran: !!result };
-        await upsertCheckRun({ repo: pr.repo, sha: pr.sha, token, appOrigin: origin, report: result });
-        await upsertPrComment({ repo: pr.repo, prNumber: pr.number, token, appOrigin: origin, report: result });
+        const agent = result ? detectAgent(pullRequestAgentSignals(payload), await persist().getAgentAllowlist(pr.repo)) : null;
+        let gate: { blocked: boolean; reason?: string; overriddenBy?: string } | null = null;
         if (result) {
-          const agent = detectAgent(pullRequestAgentSignals(payload), await persist().getAgentAllowlist(pr.repo));
-          await persist().putTriageEvent(pr.repo, buildTriageEvent({ kind: "pull_request", prNumber: pr.number, agent }, result));
+          const policy = (await persist().getGatePolicy(pr.repo)) ?? DEFAULT_GATE_POLICY;
+          const verdict = evaluateGate(policy, !!agent, result);
+          const override = (await persist().getGateOverrides(pr.repo))[String(pr.number)];
+          const overridden = !!override && override.sha === pr.sha;
+          gate = verdict.blocked ? { blocked: true, reason: verdict.reason, ...(overridden ? { overriddenBy: override!.approvedBy } : {}) } : null;
+        }
+        await upsertCheckRun({ repo: pr.repo, sha: pr.sha, token, appOrigin: origin, report: result, gate });
+        await upsertPrComment({ repo: pr.repo, prNumber: pr.number, token, appOrigin: origin, report: result, gate });
+        if (result) {
+          await persist().putTriageEvent(pr.repo, buildTriageEvent({ kind: "pull_request", prNumber: pr.number, agent, gate: gate ? { blocked: gate.blocked, reason: gate.reason } : null }, result));
           poke(pr.repo);
         }
       }

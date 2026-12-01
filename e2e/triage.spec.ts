@@ -151,6 +151,60 @@ test("the live-feed stream needs push access, same as the rest of the Triage pag
   expect(anon.status()).toBe(401);
 });
 
+test("a maintainer can turn the security gate on and configure it, and it persists across a reload", async ({ page }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/shop");
+  await page.goto("/triage?repo=acme/shop");
+  await page.getByRole("button", { name: /Security gate/ }).click();
+  await page.getByRole("checkbox", { name: "Turn the gate on" }).check();
+  await page.getByRole("checkbox", { name: "a new weakness the health engine would not notice" }).uncheck();
+  await page.getByLabel("At or above").selectOption("critical");
+  await page.waitForLoadState("networkidle"); // let the last PUT land before reloading, or it could race ahead of it
+
+  await page.reload();
+  await page.getByRole("button", { name: /Security gate/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Turn the gate on" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "a new weakness the health engine would not notice" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "a new path to a crown jewel" })).toBeChecked(); // untouched, still the default
+  await expect(page.getByLabel("At or above")).toHaveValue("critical");
+});
+
+test("the gate policy API needs push access", async ({ request }) => {
+  expect((await request.get("/api/security/gate-policy?repo=acme/vault")).status()).toBe(401);
+  expect((await request.put("/api/security/gate-policy", { data: { repo: "acme/vault", enabled: true, minSeverity: "high", crownPath: true, undetectedPrivileged: true } })).status()).toBe(401);
+});
+
+test("the gate turned on never affects an ordinary push: the gate only ever evaluates a pull_request", async ({ page, request }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/shop");
+  await page.goto("/triage?repo=acme/shop");
+  await page.getByRole("button", { name: /Security gate/ }).click();
+  await page.getByRole("checkbox", { name: "Turn the gate on" }).check();
+
+  const res = await postPush(request, { modified: ["app/api/orders/route.ts"] });
+  expect(res.status()).toBe(202);
+  expect((await res.json()).incremental).toMatchObject({ ran: true }); // completes normally, never blocked
+});
+
+test("recording an override needs push access and a well-formed body, and records who did it", async ({ page, request }) => {
+  const anon = await request.post("/api/security/gate-override", { data: { repo: "acme/vault", prNumber: 1, sha: "a".repeat(40) } });
+  expect(anon.status()).toBe(401);
+
+  await signIn(page);
+  await mapRepo(page, "acme/shop");
+  const bad = await page.request.post("/api/security/gate-override", { data: { repo: "acme/shop", prNumber: 1, sha: "not-a-sha" } });
+  expect(bad.status()).toBe(400);
+
+  const ok = await page.request.post("/api/security/gate-override", { data: { repo: "acme/shop", prNumber: 42, sha: "b".repeat(40), reason: "looked at it, it's fine" } });
+  expect(ok.status()).toBe(200);
+  const body = (await ok.json()) as { override: { approvedBy: string; sha: string } };
+  expect(body.override.sha).toBe("b".repeat(40));
+  expect(body.override.approvedBy).toBeTruthy();
+
+  const list = await (await page.request.get("/api/security/gate-override?repo=acme/shop")).json();
+  expect(list.overrides["42"]).toMatchObject({ sha: "b".repeat(40) });
+});
+
 test("mobile: the triage panel stays usable at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await scanVault(page);

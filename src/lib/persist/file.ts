@@ -4,6 +4,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
+import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { mergeBuckets } from "./memory";
@@ -86,5 +87,14 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       await writeJson(f, appendEvent(await readJson<TriageEvent[]>(f, []), e));
     },
     async getTriageEvents(repo) { return readJson<TriageEvent[]>(path.join(/*turbopackIgnore: true*/ dir(repo), "triage-events.json"), []); },
+    async getGatePolicy(repo) { return readJson<GatePolicy | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "gate-policy.json"), null); },
+    async putGatePolicy(repo, p) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "gate-policy.json"), p); },
+    async getGateOverrides(repo) { return readJson<Record<string, GateOverride>>(path.join(/*turbopackIgnore: true*/ dir(repo), "gate-overrides.json"), {}); },
+    async putGateOverride(repo, prNumber, o) {
+      const f = path.join(/*turbopackIgnore: true*/ dir(repo), "gate-overrides.json");
+      const cur = await readJson<Record<string, GateOverride>>(f, {});
+      if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
+      await writeJson(f, cur);
+    },
   };
 }

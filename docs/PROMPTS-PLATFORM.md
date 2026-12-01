@@ -195,6 +195,15 @@ allow-list is maintainer-editable and takes effect without a deploy.
 
 ## Z1: A security gate for agent-authored PRs
 
+Shipped: `src/lib/security/gate.ts` (`evaluateGate`, `GatePolicy`, `GateOverride`), `Persist.getGatePolicy`/
+`putGatePolicy`/`getGateOverrides`/`putGateOverride` (all three adapters), `/api/security/gate-policy` (GET/PUT),
+`/api/security/gate-override` (GET/POST), the `SecurityGate` policy editor and the blocked/overridden notice with
+an "Override" button on the live feed. See `docs/SECURITY-ANALYSIS.md`. **Known gap**: the `undetectedPrivileged`
+trigger is wired and configurable but can never actually fire yet, since the incremental scan does not run the
+blue/X7 detection check (B50) — only the crown-path trigger is reachable today. The e2e suite proves the policy
+editor, access control and the override's full round trip, but — for the same reason as Y3/B51 (the shared e2e
+fixture serves one static commit) — does not demonstrate a real PR actually going red from a genuinely new finding.
+
 ```
 A maintainer-configurable policy, per repository: require a human review, or block merge outright (a required
 GitHub status check), when an agent-authored PR's (Z0) incremental triage score (Y0) crosses a threshold the

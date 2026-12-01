@@ -53,6 +53,15 @@ describe("renderTriageSummary", () => {
   it("ends with the marker, so a later run can find and update this same comment", () => {
     expect(renderTriageSummary(REPO, "https://x.test", report([f("n1", "nowhere/orphan.ts")]))).toMatch(/mission-control-triage: do not edit below this line -->$/);
   });
+  it("leads with the blocked notice and its reason when the gate blocked the PR", () => {
+    const s = renderTriageSummary(REPO, "https://x.test", report([f("n1", "nowhere/orphan.ts")]), { blocked: true, reason: "REASON-CANARY" });
+    expect(s).toMatch(/^🚫 \*\*Blocked by the security gate\*\*: REASON-CANARY/);
+  });
+  it("leads with who overrode it, not the blocked notice, once overridden", () => {
+    const s = renderTriageSummary(REPO, "https://x.test", report([]), { blocked: true, reason: "x", overriddenBy: "alice" });
+    expect(s).toMatch(/^✅ The security gate was overridden by @alice\./);
+    expect(s).not.toContain("Blocked by the security gate");
+  });
 });
 
 describe("upsertCheckRun", () => {
@@ -81,6 +90,21 @@ describe("upsertCheckRun", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch?.path).toBe(`/repos/${REPO}/check-runs/42`);
+  });
+  it("conclusion is failure when the gate blocked it and there is no override", async () => {
+    const { f: fetchFn, calls } = gh({ [`/repos/${REPO}/commits/${base.sha}/check-runs`]: { body: { check_runs: [] } } });
+    await upsertCheckRun({ ...base, token: "tok", report: report([f("n1", "nowhere/orphan.ts")]), gate: { blocked: true, reason: "x" } }, fetchFn);
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ conclusion: "failure" });
+  });
+  it("an override lifts the block back to the usual conclusion", async () => {
+    const { f: fetchFn, calls } = gh({ [`/repos/${REPO}/commits/${base.sha}/check-runs`]: { body: { check_runs: [] } } });
+    await upsertCheckRun({ ...base, token: "tok", report: report([f("n1", "nowhere/orphan.ts")]), gate: { blocked: true, reason: "x", overriddenBy: "alice" } }, fetchFn);
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ conclusion: "neutral" });
+  });
+  it("a non-blocking gate verdict never changes the conclusion", async () => {
+    const { f: fetchFn, calls } = gh({ [`/repos/${REPO}/commits/${base.sha}/check-runs`]: { body: { check_runs: [] } } });
+    await upsertCheckRun({ ...base, token: "tok", report: null, gate: { blocked: false } }, fetchFn);
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ conclusion: "success" });
   });
 });
 
@@ -115,6 +139,11 @@ describe("upsertPrComment", () => {
   it("never mistakes an unrelated comment for its own: posts a new one when no marker is present", async () => {
     const { f: fetchFn, calls } = gh({ [commentsPath]: { body: [{ id: 1, body: "unrelated comment" }] } });
     await upsertPrComment({ ...base, token: "tok", report: report([f("n1", "nowhere/orphan.ts")]) }, fetchFn);
+    expect(calls.some((c) => c.method === "POST")).toBe(true);
+  });
+  it("posts even with nothing new, when the gate blocked the PR: that is the thing worth saying", async () => {
+    const { f: fetchFn, calls } = gh({ [commentsPath]: { body: [] } });
+    await upsertPrComment({ ...base, token: "tok", report: report([]), gate: { blocked: true, reason: "x" } }, fetchFn);
     expect(calls.some((c) => c.method === "POST")).toBe(true);
   });
 });

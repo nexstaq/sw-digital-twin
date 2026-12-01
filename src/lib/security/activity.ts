@@ -1,4 +1,5 @@
 import type { AgentMatch } from "@/lib/github/agent";
+import type { GateVerdict } from "./gate";
 import type { IncrementalResult } from "./incremental";
 
 /** The most recent events kept per repo (newest last): a live feed, not an audit trail, so a count cap is enough. */
@@ -20,6 +21,13 @@ export interface TriageEvent {
   fixedIds: string[];
   /** who (if anyone) looks like the author, per src/lib/github/agent.ts (Z0). Absent means no agent signal was found. */
   agent?: AgentMatch;
+  /**
+   * The security gate's verdict (Z1), only ever set for an agent-authored PR with the gate turned on. Whether it has
+   * since been overridden is deliberately NOT stored here (this log is append-only): a viewer cross-references
+   * `prNumber`+`sha` against `Persist.getGateOverrides` at render time instead, the same way an agent tag is
+   * cross-referenced against a finding id.
+   */
+  gate?: { blocked: boolean; reason: string };
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -32,11 +40,12 @@ function headlineFor(result: IncrementalResult): string {
 }
 
 /** Builds the feed entry for one incremental scan. Pure: the caller decides when and whether to persist it. */
-export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null }, result: IncrementalResult, now = Date.now()): TriageEvent {
+export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null; gate?: GateVerdict | null }, result: IncrementalResult, now = Date.now()): TriageEvent {
   return {
     id: `${result.sha}:${ctx.kind}:${now}`, ts: now, kind: ctx.kind, sha: result.sha, prNumber: ctx.prNumber,
     headline: headlineFor(result), newIds: result.newOrChanged.map((f) => f.id), fixedIds: result.fixed,
     ...(ctx.agent ? { agent: ctx.agent } : {}),
+    ...(ctx.gate?.blocked ? { gate: { blocked: true, reason: ctx.gate.reason ?? "" } } : {}),
   };
 }
 

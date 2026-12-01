@@ -38,6 +38,12 @@ describe("buildTriageEvent", () => {
     const e = buildTriageEvent({ kind: "push", agent: { name: "Claude Code", confidence: "high" } }, result(), 1000);
     expect(e.agent).toEqual({ name: "Claude Code", confidence: "high" });
   });
+  it("carries a gate verdict only when it actually blocked, never a non-blocking one", () => {
+    expect(buildTriageEvent({ kind: "pull_request" }, result(), 1000).gate).toBeUndefined();
+    expect(buildTriageEvent({ kind: "pull_request", gate: { blocked: false } }, result(), 1000).gate).toBeUndefined();
+    const e = buildTriageEvent({ kind: "pull_request", gate: { blocked: true, reason: "REASON-CANARY" } }, result(), 1000);
+    expect(e.gate).toEqual({ blocked: true, reason: "REASON-CANARY" });
+  });
 });
 
 describe("appendEvent", () => {

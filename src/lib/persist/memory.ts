@@ -2,6 +2,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
+import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { RETENTION_MS, type Persist, type Snapshot } from "./types";
@@ -40,6 +41,8 @@ export function memoryPersist(): Persist {
   const sched = new Map<string, Schedule>();
   const acc = new Map<string, AccessSettings>();
   const events = new Map<string, TriageEvent[]>();
+  const gatePolicy = new Map<string, GatePolicy>();
+  const gateOverrides = new Map<string, Record<string, GateOverride>>();
   const k = (r: string) => r.toLowerCase();
   return {
     async getAccess(repo) { return { ...(acc.get(k(repo)) ?? {}) }; },
@@ -72,5 +75,13 @@ export function memoryPersist(): Persist {
     async getSnapshot(repo, sha) { return snaps.get(k(repo))?.get(sha) ?? null; },
     async putTriageEvent(repo, e) { events.set(k(repo), appendEvent(events.get(k(repo)) ?? [], e)); },
     async getTriageEvents(repo) { return structuredClone(events.get(k(repo)) ?? []); },
+    async getGatePolicy(repo) { return structuredClone(gatePolicy.get(k(repo)) ?? null); },
+    async putGatePolicy(repo, p) { gatePolicy.set(k(repo), structuredClone(p)); },
+    async getGateOverrides(repo) { return structuredClone(gateOverrides.get(k(repo)) ?? {}); },
+    async putGateOverride(repo, prNumber, o) {
+      const cur = { ...(gateOverrides.get(k(repo)) ?? {}) };
+      if (o) cur[String(prNumber)] = structuredClone(o); else delete cur[String(prNumber)];
+      gateOverrides.set(k(repo), cur);
+    },
   };
 }

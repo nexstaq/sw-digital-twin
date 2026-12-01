@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
+import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 import { mergeBuckets } from "./memory";
@@ -35,6 +36,8 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.mappings (repo text PRIMARY KEY, mappings jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.domains (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.agent_allowlist (repo text PRIMARY KEY, data jsonb NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.gate_policy (repo text PRIMARY KEY, data jsonb NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.gate_overrides (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.access (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.schedules (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.findings (repo text PRIMARY KEY, data jsonb NOT NULL)`,
@@ -218,6 +221,27 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       await init();
       const r = await sql(`SELECT data FROM ${t("triage_events")} WHERE repo = $1 ORDER BY ts`, [k(repo)]);
       return r.map((x) => x.data as TriageEvent);
+    },
+    async getGatePolicy(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("gate_policy")} WHERE repo = $1`, [k(repo)]);
+      return (r[0]?.data as GatePolicy | undefined) ?? null;
+    },
+    async putGatePolicy(repo, p) {
+      await init();
+      await sql(`INSERT INTO ${t("gate_policy")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(p)]);
+    },
+    async getGateOverrides(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("gate_overrides")} WHERE repo = $1`, [k(repo)]);
+      return (r[0]?.data as Record<string, GateOverride> | undefined) ?? {};
+    },
+    async putGateOverride(repo, prNumber, o) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("gate_overrides")} WHERE repo = $1`, [k(repo)]);
+      const cur = (r[0]?.data as Record<string, GateOverride> | undefined) ?? {};
+      if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
+      await sql(`INSERT INTO ${t("gate_overrides")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(cur)]);
     },
   };
 }

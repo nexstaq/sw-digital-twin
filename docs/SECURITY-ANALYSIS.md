@@ -102,6 +102,22 @@ bot/App (GitHub's own `sender.type`/`user.type`, or a login ending `[bot]`) but 
 commit gets no tag at all. The tag travels on the `TriageEvent` itself (`agent?: AgentMatch`); the ranked list looks
 up a finding's tag from whichever event's `newIds` named it, so adding this needed no change to `Finding` itself.
 
+#### Security gate (`src/lib/security/gate.ts`, `/api/security/gate-policy`, `/api/security/gate-override`, Z1)
+A maintainer-configurable policy, per repo, off by default (`DEFAULT_GATE_POLICY`): for an agent-authored PR only
+(Z0), `evaluateGate()` checks whether any of Y1's `newOrChanged` findings, at or above a configured severity, either
+sits on an attack chain to a crown jewel (Y0's own chain membership) or is a new detection gap (X7) — each trigger
+switchable on its own. When it fires, the webhook route (Y1/Y2) posts a **failing** check and a PR comment instead
+of the usual neutral/success one; this never blocks a merge by itself — GitHub only blocks on a check a maintainer
+has separately marked "required" in their own branch protection settings, which this app cannot set from a webhook.
+A human overrides it by recording `{sha, approvedBy, approvedAt, reason?}` for that PR's *exact* head sha
+(`Persist.getGateOverrides`/`putGateOverride`; a later push needs a fresh override) — the same `approval:
+{approvedBy, approvedAt}` shape X9 already uses for a run's authorisation, not a new mechanism — which immediately
+re-posts the check and comment as resolved rather than waiting for the next push. The override is never stored on
+the `TriageEvent` itself (that log is append-only): the Triage page cross-references `prNumber`+`sha` against the
+overrides endpoint at render time, the same way it already cross-references an agent tag against a finding id.
+**Known gap**: `undetectedPrivileged` can only ever fire once the incremental scan also runs the blue/X7 detection
+check (today it only runs the static analyzers — see B50); until then, that trigger is configurable but inert.
+
 ### Reports (`report.ts`, `/api/security/report`)
 `format=html` (print-ready; use the browser's Save as PDF), `format=sarif` (SARIF 2.1.0 with CWE tags and GitHub's `security-severity`,
 for code scanning and other tools), `format=json`. Push access only. All text is HTML-escaped (package names, paths and advisories
