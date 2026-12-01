@@ -66,6 +66,10 @@ Other docs describe how things work today; they should not carry their own to-do
 | B48 | Generate an SBOM for this repository's own dependencies in CI | X10: needs a third-party tool (`@cyclonedx/cyclonedx-npm`) this session could not verify running safely first |
 | B49 | Run this project's own security scanner against this repository, in CI | X10: the scan pipeline currently assumes the request/response cycle of the Security page, not a standalone CI invocation |
 
+## Platform (from Y0/Y1)
+
+| B50 | Scope the white-box, gray-box and red-team checks (X4-X6) to the blast radius Y1 already computes, instead of re-running them over the whole map on every incremental trigger | Y1 shipped the static-analyzer half only; each agent's own internals need their own pass to accept a path filter the way whitebox's `VerifyInput.only` already does |
+
 ## Quality and verification
 
 | ID | Item | Why open |

@@ -45,6 +45,16 @@ Paste a repo at `/scan`. 60 GitHub requests/hour per server IP unauthenticated; 
 
 Local testing: expose the dev server with a tunnel, or sign a request yourself (HMAC-SHA256 of the raw body with the secret, sent as `X-Hub-Signature-256: sha256=<hex>`).
 
+### Incremental security re-analysis on push (Y1)
+A `push` to the repository's **default branch** (`src/lib/github/webhook.ts`'s `pushDiff()`; a feature branch is ignored) re-analyzes only
+the files that push's own commits touched, not the whole repository: `src/lib/security/incremental.ts`'s `runIncrementalScan()` re-runs
+the static analyzers over exactly those files, replaces only their own-analyzer findings (`mergeIncremental()`, the same
+replace-by-key shape as `mergeImport()`, keyed by path instead of import source — an imported report always survives untouched), and
+reports the blast radius (`blastRadius()`, the same traversal the map's own impact highlight already uses) so a later pass can scope the
+simulation agents (X4-X6) to what the diff could actually have affected. Needs a previous scan and a saved map to diff against; without
+either it is a no-op and a later full scan (the Scan button, or the scheduled re-scan) catches up. Runs inline in the webhook response
+(`maxDuration = 100`): a slow delivery can show as a timeout in GitHub's own delivery log, but the scan still finishes and is stored.
+
 ### GitHub App (private repos and sign-in)
 Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow). Read-only permissions only.
 

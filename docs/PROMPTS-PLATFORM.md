@@ -88,6 +88,12 @@ feature runs. Mobile at 390px, same bar as every other page in this app.
 
 ## Y1: Incremental, diff-scoped re-analysis
 
+Shipped, for the static analyzers: `src/lib/security/incremental.ts` (`runIncrementalScan`, `mergeIncremental`),
+`src/lib/github/webhook.ts` (`pushDiff`), wired into `src/app/api/webhooks/github/route.ts` on every `push` to the
+default branch. See `docs/HEALTH.md`. **Not done**: X4-X6 (whitebox/gray-box/red-team) are not yet scoped to the
+blast radius this already computes — that extension is tracked as its own backlog item (B50) rather than folded in
+here, since it touches each agent's own internals and deserves its own pass.
+
 ```
 On a push or pull-request webhook (reuse the GitHub App webhook verification already built for S1-S4's alert
 ingestion, or the OIDC pattern from S3/X9 if the trigger is a workflow run), compute the changed files from the diff
