@@ -41,7 +41,7 @@ Paste a repo at `/scan`. 60 GitHub requests/hour per server IP unauthenticated; 
 ### Webhooks for instant updates
 1. Create a random secret: `openssl rand -hex 32`. Set it as `GITHUB_WEBHOOK_SECRET`.
 2. In the repo (Settings, Webhooks) or the App: payload URL `https://<your-host>/api/webhooks/github`, content type `application/json`, the same secret.
-3. Events: Workflow runs, Workflow jobs, Deployment statuses, Check runs, Pushes.
+3. Events: Workflow runs, Workflow jobs, Deployment statuses, Check runs, Pushes, Pull requests.
 
 Local testing: expose the dev server with a tunnel, or sign a request yourself (HMAC-SHA256 of the raw body with the secret, sent as `X-Hub-Signature-256: sha256=<hex>`).
 
@@ -55,8 +55,25 @@ simulation agents (X4-X6) to what the diff could actually have affected. Needs a
 either it is a no-op and a later full scan (the Scan button, or the scheduled re-scan) catches up. Runs inline in the webhook response
 (`maxDuration = 100`): a slow delivery can show as a timeout in GitHub's own delivery log, but the scan still finishes and is stored.
 
-### GitHub App (private repos and sign-in)
-Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow). Read-only permissions only.
+### A check run and a PR comment for the incremental result (Y2)
+A `pull_request` delivery (`opened`, `synchronize` or `reopened` — never `closed` or a label/assignment change;
+`src/lib/github/pull-request.ts`'s `prEvent()`) reads the PR's current diff from GitHub's own files API (`prFiles()`, since unlike
+`push` the payload carries no file list) and runs the same incremental scan **without persisting it**
+(`runIncrementalScan(..., { persist: false })`): a PR's branch is speculative, never main's own record of truth, so its result is
+computed and reported but never overwrites the repository's stored findings or trend.
+
+Either way — a `push` to the default branch, or a `pull_request` — the result becomes a GitHub Check Run
+(`src/lib/github/checks.ts`'s `upsertCheckRun()`: success if nothing new, `neutral` if something was found, never a blocking
+`failure` — a merge gate is Z1's job, opt-in, not shipped), looked up by sha first so a redelivered webhook updates the same check
+rather than creating a second one. A PR additionally gets a comment, but **only when something new was found**
+(`upsertPrComment()`): the triage headline, the attack chain(s) involved (in their own already-written, plain-English words), and a
+link to `/triage?repo=` for the full detail — never source, a patch, or a secret value. A later push to the same PR updates that
+same comment (found by a marker, `<!-- mission-control-triage -->`) instead of leaving a trail of duplicates.
+
+### GitHub App (private repos, sign-in, checks and PR comments)
+Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow).
+Everything is read-only **except** `checks` and `pull_requests`, which Y2 (above) needs to post a check run and a PR comment — an
+existing installation will be asked by GitHub to accept this permission update.
 
 ```json
 {
@@ -69,9 +86,9 @@ Register at https://github.com/settings/apps/new (or paste the manifest below at
   "public": false,
   "default_permissions": {
     "metadata": "read", "contents": "read", "actions": "read",
-    "deployments": "read", "checks": "read", "security_events": "read"
+    "deployments": "read", "checks": "write", "pull_requests": "write", "security_events": "read"
   },
-  "default_events": ["workflow_run", "workflow_job", "deployment_status", "check_run", "push"]
+  "default_events": ["workflow_run", "workflow_job", "deployment_status", "check_run", "push", "pull_request"]
 }
 ```
 

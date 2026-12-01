@@ -43,7 +43,7 @@ Confirming a signal -> node match saves it on the server when you have push acce
    - **Callback URL**: `https://YOUR-HOST/api/auth/callback` (and `http://localhost:3000/api/auth/callback` for dev).
    - **Expire user authorization tokens**: on (default).
    - **Request user authorization (OAuth) during installation**: on.
-   - Permissions (read-only): Metadata, Contents, Actions, Deployments, Checks; "Account: Email" is not needed.
+   - Permissions: Metadata, Contents, Actions, Deployments read-only; Checks and Pull requests **write** (Y2: posting a check run and a triage comment); "Account: Email" is not needed.
 2. Generate a **client secret** and a **private key** (.pem). Note the App ID and Client ID.
 3. Note: newer GitHub UI keeps **Client secrets** and **Private keys** under the **Credentials** tab, and calls the callback field "Redirect URI". The App ID must be the plain number. Set env (Vercel project settings, or `.env.local`): `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG`, `GITHUB_WEBHOOK_SECRET`, `SESSION_SECRET`, and `APP_URL`.
 4. Open `/repos`, **Sign in with GitHub**, then **Add repositories** to install the App on the ones you want.

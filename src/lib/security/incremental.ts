@@ -43,7 +43,7 @@ const realDeps: IncrementalDeps = { clone: cloneRepo };
  * for a file the diff did not touch: the merge is a pure replace-by-path, and the blast radius it reports (for display, and
  * for a later scoped simulation re-run) comes from the graph's own edges (`blastRadius()`), never a second traversal.
  */
-export async function runIncrementalScan(input: { repo: string; token?: string; sha: string; files: DiffFiles; signal?: AbortSignal }, deps: IncrementalDeps = realDeps): Promise<IncrementalResult | null> {
+export async function runIncrementalScan(input: { repo: string; token?: string; sha: string; files: DiffFiles; signal?: AbortSignal; /** false for a PR's speculative branch: computes the same result but never overwrites the repo's stored (main) findings or its trend */ persist?: boolean }, deps: IncrementalDeps = realDeps): Promise<IncrementalResult | null> {
   const touched = new Set([...input.files.added, ...input.files.removed, ...input.files.modified]);
   if (touched.size === 0) return null;
 
@@ -66,8 +66,10 @@ export async function runIncrementalScan(input: { repo: string; token?: string; 
 
     const merged = mergeIncremental(previous.findings, touched, fresh.findings).sort(byPriority);
     const warnings = [...previous.warnings, ...fresh.warnings.filter((w) => !previous.warnings.includes(w))];
-    const set = withHistory({ ...previous, sha: input.sha, scannedAt: Date.now(), findings: merged, warnings }, previous);
-    await store.putFindings(input.repo, set);
+    const draft: FindingSet = { ...previous, sha: input.sha, scannedAt: Date.now(), findings: merged, warnings };
+    const doPersist = input.persist ?? true;
+    const set = doPersist ? withHistory(draft, previous) : draft;
+    if (doPersist) await store.putFindings(input.repo, set);
 
     const affectedNodes = new Set<string>();
     for (const path of touched) {

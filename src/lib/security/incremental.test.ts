@@ -144,6 +144,23 @@ describe("runIncrementalScan", () => {
     expect(r!.set.findings.some((f) => f.ruleId === "CODE/sql-injection")).toBe(false);
   });
 
+  it("persist: false computes the same result but never overwrites the stored findings or its trend", async () => {
+    const store = memoryPersist();
+    (globalThis as unknown as { __twinPersist?: unknown }).__twinPersist = store;
+    const graph = shopGraph();
+    await store.putSnapshot(REPO, { sha: "s0", createdAt: 1, graph });
+    const baseline = baseSet([]);
+    await store.putFindings(REPO, baseline);
+    await put("api/src/orders.ts", SQLI);
+
+    const r = await runIncrementalScan({ repo: REPO, sha: "pr-sha", files: { added: [], removed: [], modified: ["api/src/orders.ts"] }, persist: false }, deps);
+    expect(r!.newOrChanged.map((f) => f.ruleId)).toContain("CODE/sql-injection"); // the result is computed as normal
+    expect(r!.set.trend).toBeUndefined(); // no trend/delta: this never happened as far as the store is concerned
+
+    const stored = await store.getFindings(REPO);
+    expect(stored).toEqual(baseline); // the canonical (main) findings are untouched
+  });
+
   it("computes a trend point and delta the same way a full scan does", async () => {
     const store = memoryPersist();
     (globalThis as unknown as { __twinPersist?: unknown }).__twinPersist = store;

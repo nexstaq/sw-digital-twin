@@ -117,6 +117,11 @@ out," a few minutes at most, and work down from there).
 
 ## Y2: A GitHub check and PR comment for the incremental result
 
+Shipped: `src/lib/github/checks.ts` (`upsertCheckRun`, `upsertPrComment`), `src/lib/github/pull-request.ts`
+(`prEvent`, `prFiles`), wired into the webhook route for `pull_request` (opened/synchronize/reopened) alongside the
+existing `push` path, both now posting a check run. Needed widening the GitHub App's permissions from read-only to
+`checks: write` + `pull_requests: write` — see `docs/HEALTH.md` and `docs/AUTH.md` for the updated manifest.
+
 ```
 Turn Y1's `IncrementalResult` into a GitHub Check Run (reuse the Checks API, same GitHub App identity as the
 webhook) and, only when there is something new to say, a PR comment: the triage headline, the chain(s) involved, a

@@ -8,7 +8,7 @@ export function verifySignature(secret: string, rawBody: string, header: string 
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-const HANDLED = new Set(["workflow_run", "workflow_job", "deployment", "deployment_status", "check_run", "check_suite", "push"]);
+const HANDLED = new Set(["workflow_run", "workflow_job", "deployment", "deployment_status", "check_run", "check_suite", "push", "pull_request"]);
 
 /** Which repo's health a delivery might have changed. Null for events we ignore. */
 export function repoOfEvent(event: string | null, payload: unknown): string | null {

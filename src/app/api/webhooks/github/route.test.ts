@@ -3,12 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/github/app", () => ({ tokenFor: vi.fn(async () => "tok") }));
 vi.mock("@/lib/security/incremental", () => ({ runIncrementalScan: vi.fn(async () => ({ repo: "acme/shop" })) }));
+vi.mock("@/lib/github/checks", () => ({ upsertCheckRun: vi.fn(async () => undefined), upsertPrComment: vi.fn(async () => undefined) }));
+vi.mock("@/lib/github/pull-request", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/github/pull-request")>()), prFiles: vi.fn(async () => ({ added: ["new.ts"], removed: [], modified: [] })) }));
 
 import { tokenFor } from "@/lib/github/app";
+import { upsertCheckRun, upsertPrComment } from "@/lib/github/checks";
+import { prFiles } from "@/lib/github/pull-request";
 import { runIncrementalScan } from "@/lib/security/incremental";
 import { POST } from "./route";
 
 const SECRET = "whsec";
+const SHA = "a".repeat(40);
 const sign = (body: string) => `sha256=${createHmac("sha256", SECRET).update(body).digest("hex")}`;
 
 const send = (body: unknown, o: { event?: string; sig?: string | null; raw?: string } = {}) => {
@@ -19,14 +24,23 @@ const send = (body: unknown, o: { event?: string; sig?: string | null; raw?: str
 };
 
 const push = (over: Record<string, unknown> = {}) => ({
-  ref: "refs/heads/main", after: "a".repeat(40),
+  ref: "refs/heads/main", after: SHA,
   repository: { full_name: "acme/shop", default_branch: "main" },
   commits: [{ added: ["new.ts"], removed: [], modified: [] }],
   ...over,
 });
+const pullRequest = (over: Record<string, unknown> = {}) => ({
+  action: "synchronize", number: 7,
+  pull_request: { head: { sha: SHA } },
+  repository: { full_name: "acme/shop" },
+  ...over,
+});
 
 describe("POST /api/webhooks/github", () => {
-  beforeEach(() => { process.env.GITHUB_WEBHOOK_SECRET = SECRET; vi.mocked(runIncrementalScan).mockClear(); vi.mocked(tokenFor).mockClear(); });
+  beforeEach(() => {
+    process.env.GITHUB_WEBHOOK_SECRET = SECRET;
+    for (const m of [runIncrementalScan, tokenFor, upsertCheckRun, upsertPrComment, prFiles]) vi.mocked(m).mockClear();
+  });
   afterEach(() => { delete process.env.GITHUB_WEBHOOK_SECRET; });
 
   it("503s when no webhook secret is configured, never falling open", async () => {
@@ -54,37 +68,71 @@ describe("POST /api/webhooks/github", () => {
     expect(runIncrementalScan).not.toHaveBeenCalled();
   });
 
-  it("a push to the default branch triggers an incremental scan with the right repo, sha, token and files", async () => {
-    const r = await send(push());
-    expect(r.status).toBe(202);
-    expect(await r.json()).toMatchObject({ ok: true, repo: "acme/shop", incremental: { ran: true } });
-    expect(tokenFor).toHaveBeenCalledWith("acme/shop");
-    expect(runIncrementalScan).toHaveBeenCalledWith({ repo: "acme/shop", sha: "a".repeat(40), token: "tok", files: { added: ["new.ts"], removed: [], modified: [] } });
+  describe("push", () => {
+    it("triggers an incremental scan and a check run, with the right repo, sha, token and files", async () => {
+      const r = await send(push());
+      expect(r.status).toBe(202);
+      expect(await r.json()).toMatchObject({ ok: true, repo: "acme/shop", incremental: { ran: true } });
+      expect(tokenFor).toHaveBeenCalledWith("acme/shop");
+      expect(runIncrementalScan).toHaveBeenCalledWith({ repo: "acme/shop", sha: SHA, token: "tok", files: { added: ["new.ts"], removed: [], modified: [] } });
+      expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA, token: "tok" }));
+      expect(upsertPrComment).not.toHaveBeenCalled(); // a push has no PR to comment on
+    });
+    it("a push to a non-default branch never triggers a scan", async () => {
+      const r = await send(push({ ref: "refs/heads/feature" }));
+      expect(await r.json()).toMatchObject({ incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+      expect(upsertCheckRun).not.toHaveBeenCalled();
+    });
+    it("a push that touched nothing (an empty merge commit) never triggers a scan", async () => {
+      const r = await send(push({ commits: [] }));
+      expect(await r.json()).toMatchObject({ incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+    });
+    it("an incremental scan failure is reported, not thrown: the delivery still succeeds so GitHub does not hammer retries", async () => {
+      vi.mocked(runIncrementalScan).mockRejectedValueOnce(new Error("boom"));
+      const r = await send(push());
+      expect(r.status).toBe(202);
+      expect(await r.json()).toMatchObject({ ok: true, incremental: { ran: false, error: "boom" } });
+    });
+    it("a non-push handled event (e.g. workflow_run) still pokes but never runs an incremental scan", async () => {
+      const r = await send({ repository: { full_name: "acme/shop" } }, { event: "workflow_run" });
+      expect(await r.json()).toMatchObject({ ok: true, repo: "acme/shop", incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+    });
+    it("never runs an incremental scan for a non-push event, even if its payload happens to carry push-shaped fields", async () => {
+      const r = await send(push(), { event: "workflow_run" });
+      expect(await r.json()).toMatchObject({ incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+    });
   });
-  it("a push to a non-default branch never triggers a scan", async () => {
-    const r = await send(push({ ref: "refs/heads/feature" }));
-    expect(await r.json()).toMatchObject({ incremental: { ran: false } });
-    expect(runIncrementalScan).not.toHaveBeenCalled();
-  });
-  it("a push that touched nothing (an empty merge commit) never triggers a scan", async () => {
-    const r = await send(push({ commits: [] }));
-    expect(await r.json()).toMatchObject({ incremental: { ran: false } });
-    expect(runIncrementalScan).not.toHaveBeenCalled();
-  });
-  it("an incremental scan failure is reported, not thrown: the delivery still succeeds so GitHub does not hammer retries", async () => {
-    vi.mocked(runIncrementalScan).mockRejectedValueOnce(new Error("boom"));
-    const r = await send(push());
-    expect(r.status).toBe(202);
-    expect(await r.json()).toMatchObject({ ok: true, incremental: { ran: false, error: "boom" } });
-  });
-  it("a non-push handled event (e.g. workflow_run) still pokes but never runs an incremental scan", async () => {
-    const r = await send({ repository: { full_name: "acme/shop" } }, { event: "workflow_run" });
-    expect(await r.json()).toMatchObject({ ok: true, repo: "acme/shop", incremental: { ran: false } });
-    expect(runIncrementalScan).not.toHaveBeenCalled();
-  });
-  it("never runs an incremental scan for a non-push event, even if its payload happens to carry push-shaped fields", async () => {
-    const r = await send(push(), { event: "workflow_run" });
-    expect(await r.json()).toMatchObject({ incremental: { ran: false } });
-    expect(runIncrementalScan).not.toHaveBeenCalled();
+
+  describe("pull_request", () => {
+    it("re-analyzes the PR's current diff without persisting, posts a check run and a PR comment", async () => {
+      const r = await send(pullRequest(), { event: "pull_request" });
+      expect(r.status).toBe(202);
+      expect(await r.json()).toMatchObject({ ok: true, repo: "acme/shop", incremental: { ran: true } });
+      expect(prFiles).toHaveBeenCalledWith("acme/shop", 7, "tok");
+      expect(runIncrementalScan).toHaveBeenCalledWith({ repo: "acme/shop", sha: SHA, token: "tok", files: { added: ["new.ts"], removed: [], modified: [] }, persist: false });
+      expect(upsertCheckRun).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", sha: SHA }));
+      expect(upsertPrComment).toHaveBeenCalledWith(expect.objectContaining({ repo: "acme/shop", prNumber: 7 }));
+    });
+    it("an action that cannot change the diff (closed, labeled) never triggers a scan", async () => {
+      const r = await send(pullRequest({ action: "closed" }), { event: "pull_request" });
+      expect(await r.json()).toMatchObject({ incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+      expect(upsertCheckRun).not.toHaveBeenCalled();
+    });
+    it("a PR with no files touched never triggers a scan, but still answers cleanly", async () => {
+      vi.mocked(prFiles).mockResolvedValueOnce({ added: [], removed: [], modified: [] });
+      const r = await send(pullRequest(), { event: "pull_request" });
+      expect(await r.json()).toMatchObject({ incremental: { ran: false } });
+      expect(runIncrementalScan).not.toHaveBeenCalled();
+    });
+    it("a push event never fetches PR files or posts a PR comment", async () => {
+      await send(push());
+      expect(prFiles).not.toHaveBeenCalled();
+      expect(upsertPrComment).not.toHaveBeenCalled();
+    });
   });
 });
