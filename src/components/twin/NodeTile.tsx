@@ -2,10 +2,35 @@
 
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import {
-  Boxes, Cloud, Database, FileCode2, Globe, Layers, ListOrdered, Package, Play, ChevronRight, type LucideIcon,
+  Bot, Boxes, Cloud, Database, FileCode2, Globe, Layers, ListOrdered, Package, Play, ChevronRight, type LucideIcon,
 } from "lucide-react";
 import type { NodeKind, TwinNode } from "@/lib/graph/types";
+import type { OverlayMark } from "@/lib/security/overlay";
 import { Sparkline, StatusRing, STATUS, useStatusLabel } from "./status";
+
+const VERDICT_COLOR: Record<OverlayMark["verdict"], string> = { clean: "var(--color-nominal)", review: "var(--color-degraded)", "at-risk": "var(--color-failing)" };
+const VERDICT_LABEL: Record<OverlayMark["verdict"], string> = { clean: "clean", review: "under review", "at-risk": "at risk" };
+
+/**
+ * An agent just touched this block (Z4): a distinct badge, separate from the health-state glow, coloured by the
+ * current security verdict and fading as `age` approaches 1. The CSS pulse already turns itself off under
+ * prefers-reduced-motion (globals.css); what is left — a static ring at full opacity — still carries the same
+ * information without the animation, never just a dimmer glow.
+ */
+function ActivityBadge({ mark }: { mark: OverlayMark }) {
+  const color = VERDICT_COLOR[mark.verdict];
+  return (
+    <span
+      className="absolute -right-1.5 -top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full"
+      style={{ backgroundColor: color, opacity: 1 - mark.age * 0.85, color: "var(--color-void)" }}
+      role="img"
+      aria-label={`Recently touched by an agent: ${VERDICT_LABEL[mark.verdict]}`}
+    >
+      <span className="pulse-ring absolute inset-0 rounded-full border" style={{ borderColor: color }} />
+      <Bot size={11} strokeWidth={2.4} />
+    </span>
+  );
+}
 
 const KIND_ICON: Record<NodeKind, LucideIcon> = {
   service: Boxes, job: Play, package: Package, datastore: Database, queue: ListOrdered,
@@ -26,10 +51,12 @@ interface ViewProps {
   title?: string;
   /** line under the name, chosen by lens; defaults to the node kind */
   subtitle?: string;
+  /** an agent touched this block recently (Z4) */
+  activity?: OverlayMark;
 }
 
 /** Pure presentational tile, usable outside React Flow. */
-export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle }: ViewProps) {
+export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity }: ViewProps) {
   const s = STATUS[node.state];
   const statusLabel = useStatusLabel();
   const Icon = KIND_ICON[node.kind];
@@ -45,6 +72,7 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
           : `0 0 ${selected ? 34 : 22}px -6px ${s.color}, 0 0 0 ${selected ? 1.5 : 0}px ${s.color}`,
       }}
     >
+      {activity && <ActivityBadge mark={activity} />}
       <div className="flex items-start gap-2.5">
         <StatusRing status={node.state} label={statusLabel(node.state)} />
         <div className="min-w-0 flex-1">
@@ -73,13 +101,13 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
   );
 }
 
-export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string }, "tile">;
+export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark }, "tile">;
 
 export function TileNodeComponent({ data, selected }: NodeProps<TileNode>) {
   return (
     <div className="tile-in">
       <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
-      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} selected={selected} />
+      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} selected={selected} />
       <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
     </div>
   );

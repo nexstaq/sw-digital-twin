@@ -21,6 +21,10 @@ describe("buildTriageEvent", () => {
     expect(e.fixedIds).toEqual(["f1"]);
     expect(JSON.stringify(e)).not.toContain("title");
   });
+  it("carries the scan's own blast radius, for the live map overlay (Z4)", () => {
+    const e = buildTriageEvent({ kind: "push" }, result({ affectedNodes: ["n1", "n2"] }), 1000);
+    expect(e.affectedNodes).toEqual(["n1", "n2"]);
+  });
   it("carries the PR number only when given one, and distinguishes push from pull_request", () => {
     expect(buildTriageEvent({ kind: "push" }, result(), 1000).prNumber).toBeUndefined();
     const e = buildTriageEvent({ kind: "pull_request", prNumber: 7 }, result(), 1000);
@@ -47,7 +51,7 @@ describe("buildTriageEvent", () => {
 });
 
 describe("appendEvent", () => {
-  const ev = (id: string): TriageEvent => ({ id, ts: 1, kind: "push", sha: "a".repeat(40), headline: "x", newIds: [], fixedIds: [] });
+  const ev = (id: string): TriageEvent => ({ id, ts: 1, kind: "push", sha: "a".repeat(40), headline: "x", newIds: [], fixedIds: [], affectedNodes: [] });
 
   it("appends to the end, oldest first", () => {
     expect(appendEvent([ev("a")], ev("b")).map((e) => e.id)).toEqual(["a", "b"]);

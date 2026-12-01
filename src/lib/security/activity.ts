@@ -19,6 +19,8 @@ export interface TriageEvent {
   headline: string;
   newIds: string[];
   fixedIds: string[];
+  /** map node ids this scan's blast radius touched (Y1's own `affectedNodes`), for the live map overlay (Z4) */
+  affectedNodes: string[];
   /** who (if anyone) looks like the author, per src/lib/github/agent.ts (Z0). Absent means no agent signal was found. */
   agent?: AgentMatch;
   /**
@@ -43,7 +45,7 @@ function headlineFor(result: IncrementalResult): string {
 export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null; gate?: GateVerdict | null }, result: IncrementalResult, now = Date.now()): TriageEvent {
   return {
     id: `${result.sha}:${ctx.kind}:${now}`, ts: now, kind: ctx.kind, sha: result.sha, prNumber: ctx.prNumber,
-    headline: headlineFor(result), newIds: result.newOrChanged.map((f) => f.id), fixedIds: result.fixed,
+    headline: headlineFor(result), newIds: result.newOrChanged.map((f) => f.id), fixedIds: result.fixed, affectedNodes: result.affectedNodes,
     ...(ctx.agent ? { agent: ctx.agent } : {}),
     ...(ctx.gate?.blocked ? { gate: { blocked: true, reason: ctx.gate.reason ?? "" } } : {}),
   };

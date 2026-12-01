@@ -15,6 +15,7 @@ import { useTwin } from "@/lib/store";
 import { AnimatedEdge, useReducedMotion, type FlowEdge } from "./AnimatedEdge";
 import type { ReactNode } from "react";
 import type { Incident } from "@/lib/health/incident";
+import { propagateToAncestors, type OverlayMark } from "@/lib/security/overlay";
 import { toDigest } from "@/lib/ask/digest";
 import { CommandPalette } from "./CommandPalette";
 import { GoNoGoBanner } from "./GoNoGoBanner";
@@ -36,9 +37,9 @@ const getElk = () => (elkPromise ??= import("elkjs/lib/elk.bundled.js").then((m)
 /** zooming in past this over a node with children opens it */
 const AUTO_DRILL_ZOOM = 1.5;
 
-interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode }
+interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark> }
 
-function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner }: { graph: TwinGraph } & ViewProps) {
+function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity }: { graph: TwinGraph } & ViewProps) {
   const { path, selectedId, lens, drill, upTo, select, setPath, setLens, tourStep, highlight, setHighlight, setPalette, replay, setReplay, setScrub } = useTwin();
   // In the Simulate lens the map shows the simulation's health; the banner, timeline and everything else keep using the real one.
   const simOverlay = useTwin((s) => s.simOverlay);
@@ -186,6 +187,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
 
   // lens: Ops spotlights anything that needs attention
   const lensDim = useMemo(() => dimmedIds(laid.nodes.map((n) => nodeById(graph, n.id) ?? n.data.node), lens), [laid.nodes, graph, lens]);
+  // a touched block's glow is also visible from any ancestor that is open right now, the same way "impact" already climbs ancestry
+  const visibleActivity = useMemo(() => (activity?.size ? propagateToAncestors(activity, (id) => ancestry(graph, id)) : activity), [activity, graph]);
   const nodes = useMemo(
     () => laid.nodes.map((nd0) => {
       const fresh = nodeById(graph, nd0.id) ?? nd0.data.node;
@@ -199,10 +202,11 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           subtitle: tileSubtitle(nd.data.node, lens),
           dim: touring ? nd.id !== tourNodeId : lit ? !lit.has(nd.id) : impact ? !inBlast : lensDim.has(nd.id),
           impacted: highlight?.mode === "impact" ? highlight.ids.includes(nd.id) : !!impact && impact.nodes.has(nd.id),
+          activity: visibleActivity?.get(nd.id),
         },
       };
     }),
-    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId],
+    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity],
   );
   const edges = useMemo(
     () => laid.edges.map((e) => {

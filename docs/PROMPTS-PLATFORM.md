@@ -248,6 +248,13 @@ says so rather than silently presenting a gap as a clean period.
 
 ## Z4: Live map overlay — watch the system light up as agents work
 
+Shipped: `src/lib/security/overlay.ts` (`marksFrom`, `propagateToAncestors`, `verdictFor`), `TriageEvent.affectedNodes`
+(Y1's own blast radius, now carried on the feed), `useLiveActivity`, the `ActivityBadge` marker and the window
+picker on `/scan`. See `docs/HEALTH.md`. A real bug found and fixed while building this: a touched node is almost
+always several levels deep (a route, a file), so without climbing ancestry the badge never appeared unless a viewer
+had drilled all the way down to it — `propagateToAncestors()` fixes this the same way an "impact" highlight already
+climbs ancestry, and the e2e test that caught it stays in the suite.
+
 ```
 On the existing architecture map (not a separate page), add a live overlay, fed by Y3's event stream: blocks
 touched by an agent commit in a recent, configurable window glow with a distinct marker (reuse the exact highlight

@@ -66,12 +66,24 @@ A `pull_request` delivery (`opened`, `synchronize` or `reopened` — never `clos
 computed and reported but never overwrites the repository's stored findings or trend.
 
 Either way — a `push` to the default branch, or a `pull_request` — the result becomes a GitHub Check Run
-(`src/lib/github/checks.ts`'s `upsertCheckRun()`: success if nothing new, `neutral` if something was found, never a blocking
-`failure` — a merge gate is Z1's job, opt-in, not shipped), looked up by sha first so a redelivered webhook updates the same check
-rather than creating a second one. A PR additionally gets a comment, but **only when something new was found**
-(`upsertPrComment()`): the triage headline, the attack chain(s) involved (in their own already-written, plain-English words), and a
-link to `/triage?repo=` for the full detail — never source, a patch, or a secret value. A later push to the same PR updates that
-same comment (found by a marker, `<!-- mission-control-triage -->`) instead of leaving a trail of duplicates.
+(`src/lib/github/checks.ts`'s `upsertCheckRun()`: success if nothing new, `neutral` if something was found and the security
+gate (Z1, below) did not block it, `failure` only when it did), looked up by sha first so a redelivered webhook updates the same
+check rather than creating a second one. A PR additionally gets a comment, but **only when something new was found, or the gate
+blocked it** (`upsertPrComment()`): the triage headline, the attack chain(s) involved (in their own already-written, plain-English
+words), and a link to `/triage?repo=` for the full detail — never source, a patch, or a secret value. A later push to the same PR
+updates that same comment (found by a marker, `<!-- mission-control-triage -->`) instead of leaving a trail of duplicates.
+
+### A live map overlay (Z4)
+On `/scan` itself (not a separate page), a block an agent recently touched glows with a small, distinct badge — separate from
+the health-state glow it already has — coloured by its current security verdict: `clean` (a push with nothing new or something
+fixed), `review` (a PR: nothing is merged yet, so nothing is confirmed either way), `at-risk` (a push that introduced something
+new). `src/lib/security/overlay.ts`'s `marksFrom()` derives this straight from the same `TriageEvent` log Y3 already streams
+(`affectedNodes`, the blast radius Y1 already computes) inside a configurable window (5/10/30 minutes, a per-viewer `localStorage`
+preference, not a server setting); `propagateToAncestors()` climbs ancestry the same way an "impact" highlight already does, so a
+touched route or file still glows at whatever drill level is open, not only when zoomed all the way in. The badge pulses via the
+same `.pulse-ring` CSS class `StatusRing` already uses, including the same `prefers-reduced-motion` rule that turns the pulse into
+a plain static ring without losing the information. Needs push access (the live feed it is built from is maintainer-only, like
+the rest of the Triage data): an anonymous or lower-access viewer sees the ordinary map with no overlay, not an error.
 
 ### GitHub App (private repos, sign-in, checks and PR comments)
 Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow).

@@ -151,7 +151,7 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
   it("stores triage events per repo, oldest first, capped at MAX_EVENTS", async () => {
     const p = make();
     expect(await p.getTriageEvents("acme/shop")).toEqual([]);
-    const ev = (i: number): TriageEvent => ({ id: `e${i}`, ts: NOW + i, kind: "push", sha: SHA, headline: `event ${i}`, newIds: [], fixedIds: [] });
+    const ev = (i: number): TriageEvent => ({ id: `e${i}`, ts: NOW + i, kind: "push", sha: SHA, headline: `event ${i}`, newIds: [], fixedIds: [], affectedNodes: [] });
     await p.putTriageEvent("Acme/Shop", ev(1));
     await p.putTriageEvent("acme/shop", ev(2));
     expect(await p.getTriageEvents("acme/shop")).toEqual([ev(1), ev(2)]);

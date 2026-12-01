@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, Bot, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
 import { streamSse } from "@/lib/sse";
 import { applyOverrides } from "@/lib/graph/overrides";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -15,8 +15,13 @@ import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useConnectors, useMappings } from "./useConnectors";
 import { useHealthView } from "./useHealthView";
+import { useLiveActivity } from "./useLiveActivity";
 import { useLiveHealth, type LiveState } from "./useLiveHealth";
 import { useOverrides } from "./useOverrides";
+
+const ACTIVITY_WINDOW_KEY = "twin:activityWindowMin";
+const ACTIVITY_WINDOWS = [5, 10, 30] as const;
+const readActivityWindow = (): number => { try { const v = Number(localStorage.getItem(ACTIVITY_WINDOW_KEY)); return ACTIVITY_WINDOWS.includes(v as never) ? v : 10; } catch { return 10; } };
 
 const EXAMPLES = ["fastapi/full-stack-fastapi-template", "t3-oss/create-t3-turbo", "vercel/nextjs-subscription-payments"];
 
@@ -31,6 +36,18 @@ function LiveDot({ live }: { live: LiveState }) {
   return <div className="flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{live.message}</div>;
 }
 
+/** How recently an agent touched a block (Z4), and for how long the map keeps glowing about it; a per-viewer display preference, not a server setting. */
+function ActivityWindowPicker({ minutes, onChange }: { minutes: number; onChange: (m: number) => void }) {
+  return (
+    <label className="mt-2 flex items-center gap-1.5 text-ink-dim">
+      <Bot size={12} aria-hidden /> Agent activity for
+      <select value={minutes} onChange={(e) => onChange(Number(e.target.value))} className="rounded-md border border-line bg-surface px-1 py-0.5 text-ink">
+        {ACTIVITY_WINDOWS.map((m) => <option key={m} value={m}>{m}m</option>)}
+      </select>
+    </label>
+  );
+}
+
 function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { graph: TwinGraph; repo: string; running: boolean; progress: Progress | null; warnings: string[] }) {
   const { overrides, canEdit, edit, error: editError } = useOverrides(repo);
   const graph = useMemo(() => applyOverrides(scanned, overrides), [scanned, overrides]);
@@ -38,9 +55,14 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const { mappings, confirm, forget, shared } = useMappings(repo);
   const { status, proposals } = useConnectors(repo, graph, mappings, !running);
   const { graph: g, incident, anchor } = useHealthView(graph, signals, mappings);
+  const [activityWindow, setActivityWindow] = useState(10);
+  useEffect(() => { setActivityWindow(readActivityWindow()); }, []); // eslint-disable-line react-hooks/set-state-in-effect
+  const setAndSaveWindow = (m: number) => { setActivityWindow(m); try { localStorage.setItem(ACTIVITY_WINDOW_KEY, String(m)); } catch { /* private mode */ } };
+  // the live feed carries findings, so only maintainers (push access) get the overlay, same access rule as the Triage page itself
+  const activity = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
   return (
     <div className="relative">
-      <Canvas graph={g} incident={incident} anchor={anchor}
+      <Canvas graph={g} incident={incident} anchor={anchor} activity={activity}
         nodeEditor={canEdit ? (node) => <NodeEditor key={node.id} node={node} current={overrides[node.id]} onSave={(o) => void edit(node.id, o)} error={editError} /> : undefined}
         headerExtra={<>{canEdit && <a href={`/security?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ShieldCheck size={13} aria-hidden /> Security</a>}{canEdit && <a href={`/triage?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ListOrdered size={13} aria-hidden /> Triage</a>}{canEdit && <a href={`/settings?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><Settings size={13} aria-hidden /> Access</a>}{canEdit && <HiddenPanel scanned={scanned} overrides={overrides} onEdit={(id, o) => void edit(id, o)} />}{canEdit && <SharePanel repo={repo} />}<SourcesPanel status={status} proposals={proposals} graph={graph} onConfirm={confirm} onForget={forget} shared={shared} /><SessionButton /></>} />
       <div className="pointer-events-none absolute left-4 top-[7.2rem] z-10 w-72 rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
@@ -52,6 +74,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {progress?.stats && <div className="mt-2 font-mono text-ink-dim">{progress.stats.nodes} nodes · {progress.stats.edges} links · {progress.stats.files} files</div>}
         {!running && warnings.map((w) => <div key={w} className="mt-1.5 flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{w}</div>)}
         {!running && <div className="mt-2"><LiveDot live={live} /></div>}
+        {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>
     </div>
