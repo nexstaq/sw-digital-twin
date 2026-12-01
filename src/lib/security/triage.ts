@@ -5,7 +5,8 @@ import { attackPaths, type AttackPath } from "./paths";
 import type { Finding, FindingSet } from "./types";
 
 export interface TriageRow { finding: Finding; score: number; reasons: string[] }
-export interface TriageChain { key: string; nodes: string[]; facts: string[]; rows: TriageRow[]; score: number }
+/** `path` is the same `AttackPath` `attackPaths()` already returns, so a caller can feed it straight to `pathHighlight()` */
+export interface TriageChain { key: string; path: AttackPath; rows: TriageRow[]; score: number }
 export interface SecurityTriage { chains: TriageChain[]; ungrouped: TriageRow[] }
 
 /**
@@ -53,10 +54,10 @@ export function securityTriage(graph: TwinGraph, set: FindingSet): SecurityTriag
   });
 
   const pathById = new Map(paths.map((p) => [p.id, p]));
-  const chains: TriageChain[] = result.chains.map((c) => {
-    const p = pathById.get(c.key)!;
-    return { key: c.key, nodes: p.nodes, facts: p.facts, score: c.score, rows: c.items.map((s) => ({ finding: s.item, score: s.score, reasons: s.reasons })) };
-  });
+  const chains: TriageChain[] = result.chains.map((c) => ({
+    key: c.key, path: pathById.get(c.key)!, score: c.score,
+    rows: c.items.map((s) => ({ finding: s.item, score: s.score, reasons: s.reasons })),
+  }));
   const ungrouped: TriageRow[] = result.ranked.filter((s) => !bestPathFor.has(s.id)).map((s) => ({ finding: s.item, score: s.score, reasons: s.reasons }));
 
   return { chains, ungrouped };

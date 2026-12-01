@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ListOrdered, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
 import { findingsUnder, mapFindings, posture, securityGraph } from "@/lib/security/map";
@@ -81,7 +81,10 @@ function Ready({ graph, set, repo, scan, scanning, scanError, reload, sim }: { g
             <div className="leading-tight"><div className="text-sm font-semibold">Security</div><div className="text-xs text-ink-dim">{p.headline}</div></div>
           </div>
         )}
-        headerExtra={<a href={`/scan?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ArrowLeft size={13} aria-hidden /> Health map</a>}
+        headerExtra={<>
+          <a href={`/scan?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ArrowLeft size={13} aria-hidden /> Health map</a>
+          <a href={`/triage?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ListOrdered size={13} aria-hidden /> Triage</a>
+        </>}
         nodeEditor={(node) => <NodeFindings key={node.id} list={findingsUnder(graph, visible, home, node.id)} onOpen={setOpen} newIds={new Set(set?.delta?.newIds ?? [])} />}
       />
       <PosturePanel repo={repo} onImported={() => void reload()} set={set} filter={filter} onFilter={setFilter} visible={visible} onOpen={(f) => { setOpen(f); locate(f); }} onScan={scan} scanning={scanning} scanError={scanError} paths={paths} label={labelOf} activePath={activePath} onShowPath={showPath} sim={sim} />

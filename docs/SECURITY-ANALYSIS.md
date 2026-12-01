@@ -67,6 +67,16 @@ is deliberately NOT a route from an endpoint (it says where something is hosted)
 package) but is never walked. A path is reported only if something risky is on it, or endpoints accept unauthenticated writes. A
 missing edge in the map means a missing path, not a safe one. The canvas shows a path with its "impact" highlight.
 
+### Triage (`src/lib/triage/engine.ts`, `src/lib/security/triage.ts`, the `/triage` page)
+One ranked list, findings on the same attack path grouped into a chain. `triage/engine.ts` is deliberately domain-agnostic
+(rank by a caller-supplied score, group by a caller-supplied key) so a later triage of something unrelated to security findings
+can reuse it untouched. `security/triage.ts` is the only caller so far: it scores on top of `rank()` (X4-X7's existing
+severity + verdict combinator, never changed) adding two things `rank()` doesn't look at — sitting on a real chain to a
+crown jewel, and being a detection gap — each reason grounded in a real field already on the finding (its own `reason`, or
+the simulation's `summary`), never an invented claim. A finding on more than one path groups under the highest-risk one.
+`priority()`/`rank()`/the safety score are asserted unchanged by a test. No new API route: the page reuses `useSecurity()`'s
+already-loaded graph and finding set client-side, the same way the Security page's own attack-path card does.
+
 ### Reports (`report.ts`, `/api/security/report`)
 `format=html` (print-ready; use the browser's Save as PDF), `format=sarif` (SARIF 2.1.0 with CWE tags and GitHub's `security-severity`,
 for code scanning and other tools), `format=json`. Push access only. All text is HTML-escaped (package names, paths and advisories

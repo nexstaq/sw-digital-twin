@@ -51,6 +51,9 @@ Y1 (incremental scan) → Y2 (PR check/comment) → Y3 (make it live) ───�
 
 ## Y0: The Triage dashboard — a dedicated page, ranked chains, deep-dive on click
 
+Shipped: `src/lib/triage/engine.ts` (the reusable, domain-agnostic ranking core), `src/lib/security/triage.ts` (the
+security adapter), the `/triage` page (`src/components/twin/TriageView.tsx`). See `docs/SECURITY-ANALYSIS.md`.
+
 ```
 A new, dedicated page (`/triage?repo=`), not a section bolted onto the Security page: one ranked list of findings,
 grouped into CHAINS (a chain is a path from a public entry point to a crown jewel, reusing
