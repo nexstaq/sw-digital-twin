@@ -1,18 +1,32 @@
 import { persist } from "@/lib/persist";
 import type { Persist } from "@/lib/persist/types";
 import { buildAlertPayload, detectTransitions, signAlertPayload, type AlertEvent } from "./alert";
+import { pauseForGuardrail } from "./guardrail";
 import { runtimeHealth, WINDOW } from "./runtime";
 import type { RuntimeBucket } from "./signals";
 
 const TIMEOUT_MS = 5000;
 
-async function sendAlert(e: AlertEvent, secret: string, url: string, appOrigin: string, f: typeof fetch): Promise<void> {
-  const body = JSON.stringify(buildAlertPayload(e, appOrigin));
+async function sendAlert(e: AlertEvent, secret: string, url: string, appOrigin: string, f: typeof fetch, scheduleAutoPaused: boolean): Promise<void> {
+  const body = JSON.stringify(buildAlertPayload(e, appOrigin, { scheduleAutoPaused }));
   const res = await f(url, {
     method: "POST", body, signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { "content-type": "application/json", "x-twin-signature-256": signAlertPayload(secret, body) },
   });
   if (!res.ok) throw new Error(`Alert webhook responded ${res.status}`);
+}
+
+/**
+ * T3: on a transition into "failing" (never "degraded" alone - more on this in guardrail.ts), auto-pause this
+ * repo's own scheduled re-scan, so a system already on fire is not also repeatedly hammered by automated scanning.
+ * Applied BEFORE the alert is sent, so the alert that explains the pause can actually say so.
+ */
+async function applyGuardrail(repo: string, events: AlertEvent[], store: Persist, now: number): Promise<boolean> {
+  if (!events.some((e) => e.state === "failing")) return false;
+  const schedule = await store.getSchedule(repo);
+  if (!schedule || schedule.pausedBy) return false; // nothing to pause, or already paused
+  await store.putSchedule(repo, pauseForGuardrail(schedule, now));
+  return true;
 }
 
 /**
@@ -39,8 +53,9 @@ export async function checkAndSendAlerts(repo: string, appOrigin: string, o: { s
   const { events, nextStates } = detectTransitions(repo, current, webhook.lastStates, now);
   if (!events.length) return { sent: 0, failed: 0 };
 
+  const paused = await applyGuardrail(repo, events, store, now);
   const results = await Promise.all(events.map(async (e) => {
-    try { await sendAlert(e, webhook.secret, webhook.url, appOrigin, f); return { key: e.key, ok: true }; }
+    try { await sendAlert(e, webhook.secret, webhook.url, appOrigin, f, paused && e.state === "failing"); return { key: e.key, ok: true }; }
     catch { return { key: e.key, ok: false }; }
   }));
 

@@ -15,6 +15,9 @@ describe("isDue", () => {
     expect(isDue(sched({ cadence: "weekly", lastRunAt: NOW - 3 * 24 * HOUR }), NOW)).toBe(false);
     expect(isDue(sched({ cadence: "weekly", lastRunAt: NOW - 7 * 24 * HOUR }), NOW)).toBe(true);
   });
+  it("is never due while the guardrail has it paused (T3), even if it would otherwise be overdue", () => {
+    expect(isDue(sched({ pausedBy: "guardrail", pausedAt: NOW - 100 * HOUR }), NOW)).toBe(false);
+  });
 });
 
 describe("runDueRescans", () => {

@@ -12,7 +12,7 @@ const PERIOD_MS: Record<Schedule["cadence"], number> = { daily: 23 * HOUR, weekl
 export const MAX_PER_RUN = 5;
 const MIN_REMAINING_MS = 100_000;
 
-export const isDue = (s: Schedule, now: number): boolean => !s.lastRunAt || now - s.lastRunAt >= PERIOD_MS[s.cadence];
+export const isDue = (s: Schedule, now: number): boolean => !s.pausedBy && (!s.lastRunAt || now - s.lastRunAt >= PERIOD_MS[s.cadence]);
 
 export interface RescanDeps {
   scan: (repo: string, token: string | undefined) => Promise<unknown>;

@@ -175,6 +175,9 @@ export const ScheduleSchema = z.object({
   lastRunAt: z.number().optional(),
   lastStatus: z.enum(["ok", "failed"]).optional(),
   lastMessage: z.string().optional(),
+  /** T3: set only when the health guardrail auto-paused this schedule (sustained failing telemetry), never by a maintainer's own choice - "off" (a null schedule) is what a maintainer turning it off themselves looks like. */
+  pausedBy: z.literal("guardrail").optional(),
+  pausedAt: z.number().optional(),
 });
 export type Schedule = z.infer<typeof ScheduleSchema>;
 

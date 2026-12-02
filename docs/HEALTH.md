@@ -95,6 +95,18 @@ get the identical 401, same no-probing discipline as every other secret-bearing 
 once at creation and never logged or echoed back. The live feed labels an entry this way reported "directly, not via
 GitHub", via `TriageEvent.source`.
 
+### Real-time detection, alerting and a guardrail (T0-T3, `docs/PROMPTS-TELEMETRY.md`)
+`runtimeHealth()` now also judges request VOLUME against its own EWMA baseline (T0, closing B38), catching a flood
+of ordinary, error-free reads (read amplification, scraping) that error rate and latency alone cannot see - never
+escalating to `failing` on volume alone, since more traffic is not by itself proof of an incident. Replay
+(`signalsAt`/`sampleFrames`/`findIncident`) was confirmed (T1) to already reconstruct a real, mixed-vendor incident
+correctly - a bad Vercel deploy, then Sentry errors, then OTel error rate - across every signal kind this app
+ingests, not just one source. A maintainer can configure a signed outbound alert webhook (T2, `AlertWebhookPanel`,
+`/api/alert-webhook`) that fires once per verdict transition, wired at OTLP ingestion (the one source this app
+actually persists as history today); and a transition into `failing` auto-pauses that repo's own scheduled re-scan
+(T3, reusing `Schedule`, never a new mechanism), so a system already on fire is not also repeatedly hammered by
+automated scanning, with the alert that explains the pause arriving in the very same request.
+
 ### GitHub App (private repos, sign-in, checks and PR comments)
 Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow).
 Everything is read-only **except** `checks` and `pull_requests`, which Y2 (above) needs to post a check run and a PR comment — an

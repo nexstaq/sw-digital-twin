@@ -45,8 +45,9 @@ export function ScheduledScans({ repo, onChanged }: { repo: string; onChanged: (
           <option value="weekly">Every week</option>
         </select>
       </label>
+      {s?.pausedBy && <p className="mt-1.5 text-failing">Paused automatically at {when(s.pausedAt!)}: this repository&rsquo;s telemetry was sustained failing. Choose a cadence again to turn it back on.</p>}
       {s?.lastRunAt && <p className={`mt-1.5 ${s.lastStatus === "failed" ? "text-failing" : "text-ink-faint"}`}>Last run {when(s.lastRunAt)}: {s.lastStatus === "failed" ? "failed" : "ok"}.{s.lastMessage ? ` ${s.lastMessage}` : ""}</p>}
-      {s && !s.lastRunAt && <p className="mt-1.5 text-ink-faint">Enabled by {s.enabledBy}. It has not run yet.</p>}
+      {s && !s.lastRunAt && !s.pausedBy && <p className="mt-1.5 text-ink-faint">Enabled by {s.enabledBy}. It has not run yet.</p>}
       {error && <p role="alert" className="mt-1.5 text-failing">{error}</p>}
     </div>
   );

@@ -87,4 +87,50 @@ describe("checkAndSendAlerts", () => {
     const r = await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f, now: NOW });
     expect(r).toEqual({ sent: 0, failed: 1 });
   });
+
+  describe("T3: the guardrail", () => {
+    it("auto-pauses this repo's own scheduled re-scan on a transition into failing, and the alert says so", async () => {
+      const store = memoryPersist();
+      await store.putAlertWebhook(REPO, webhook());
+      await store.putBuckets(REPO, seriesBad("api"));
+      await store.putSchedule(REPO, { cadence: "daily", enabledBy: "alice", enabledAt: 1 });
+      const f = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => { void args; return new Response(null, { status: 200 }); });
+      await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f as unknown as typeof fetch, now: NOW });
+
+      const schedule = await store.getSchedule(REPO);
+      expect(schedule).toMatchObject({ pausedBy: "guardrail", pausedAt: NOW });
+      const body = JSON.parse(String(f.mock.calls[0][1]!.body));
+      expect(body.scheduleAutoPaused).toBe(true);
+    });
+
+    it("never pauses on a mere degraded transition, only on failing", async () => {
+      const store = memoryPersist();
+      await store.putAlertWebhook(REPO, webhook());
+      // a modest, not-yet-failing anomaly: enough to transition to degraded, never failing
+      await store.putBuckets(REPO, Array.from({ length: 12 }, (_, i) => ({ source: "otlp", key: "api", ts: NOW - (11 - i) * STEP, errors: 0.2, requests: 100, p95Ms: i >= 10 ? 90 : 40 })));
+      await store.putSchedule(REPO, { cadence: "daily", enabledBy: "alice", enabledAt: 1 });
+      const f = vi.fn(async () => new Response(null, { status: 200 }));
+      const r = await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f, now: NOW });
+      expect(r.sent).toBe(1);
+      expect(await store.getSchedule(REPO)).toEqual({ cadence: "daily", enabledBy: "alice", enabledAt: 1 }); // untouched
+    });
+
+    it("never re-pauses an already-paused schedule, and never touches a repo with no schedule at all", async () => {
+      const store = memoryPersist();
+      await store.putAlertWebhook(REPO, webhook());
+      await store.putBuckets(REPO, seriesBad("api"));
+      await store.putSchedule(REPO, { cadence: "daily", enabledBy: "alice", enabledAt: 1, pausedBy: "guardrail", pausedAt: 500 });
+      const f = vi.fn(async () => new Response(null, { status: 200 }));
+      await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f, now: NOW });
+      expect(await store.getSchedule(REPO)).toMatchObject({ pausedAt: 500 }); // untouched, not re-stamped with NOW
+
+      await store.putSchedule(REPO, null);
+      await store.putAlertWebhook(REPO, webhook());
+      const f2 = vi.fn(async (...args: [RequestInfo | URL, RequestInit?]) => { void args; return new Response(null, { status: 200 }); });
+      await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f2 as unknown as typeof fetch, now: NOW });
+      expect(await store.getSchedule(REPO)).toBeNull();
+      const body2 = JSON.parse(String(f2.mock.calls[0][1]!.body));
+      expect(body2.scheduleAutoPaused).toBeUndefined();
+    });
+  });
 });

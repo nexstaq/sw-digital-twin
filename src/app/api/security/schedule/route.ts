@@ -38,7 +38,11 @@ export async function PUT(req: Request) {
     return withSetCookie(Response.json({ schedule: null }, { headers: NO_STORE }), g.a.setCookie);
   }
   const prev = await store.getSchedule(g.repo);
-  const next = { ...(prev ?? { enabledBy: g.a.login ?? "unknown", enabledAt: Date.now() }), cadence: body.data.cadence };
+  // a maintainer explicitly choosing a cadence is always a re-enable: it clears any guardrail pause (T3), even if
+  // nothing else about the schedule changed, since "I want this on" is the one action that should always win
+  const { pausedBy, pausedAt, ...carry } = prev ?? { enabledBy: g.a.login ?? "unknown", enabledAt: Date.now() };
+  void pausedBy; void pausedAt;
+  const next = { ...carry, cadence: body.data.cadence };
   await store.putSchedule(g.repo, next);
   return withSetCookie(Response.json({ schedule: next }, { headers: NO_STORE }), g.a.setCookie);
 }

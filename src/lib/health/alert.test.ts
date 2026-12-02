@@ -76,4 +76,9 @@ describe("buildAlertPayload", () => {
     const p = buildAlertPayload(e, "https://app.example.com") as Record<string, unknown>;
     expect(p).toMatchObject({ repo: "a/b", source: "otlp", label: "checkout-api", state: "failing", previousState: "nominal", reasons: ["x"], ts: 1000, url: "https://app.example.com/health?repo=a%2Fb" });
   });
+  it("names the schedule pause (T3) only when one actually happened, never by default", () => {
+    const e = { repo: "a/b", key: "otlp:api", state: "failing" as const, previousState: "nominal" as const, reasons: [], ts: 1000 };
+    expect((buildAlertPayload(e, "https://x") as Record<string, unknown>).scheduleAutoPaused).toBeUndefined();
+    expect((buildAlertPayload(e, "https://x", { scheduleAutoPaused: true }) as Record<string, unknown>).scheduleAutoPaused).toBe(true);
+  });
 });

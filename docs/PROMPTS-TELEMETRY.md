@@ -139,6 +139,16 @@ history is idempotent.
 
 ## T3: A guardrail that auto-pauses a repo's own scheduled re-scan
 
+Shipped: `src/lib/health/guardrail.ts` (`pauseForGuardrail`, pure) and its wiring into `checkAndSendAlerts()` —
+triggered by a transition into `failing` specifically (never `degraded`), since `runtimeHealth()`'s own "last two
+consecutive buckets must agree" discipline already is the sustained-failure guarantee this prompt originally asked
+for as a second layer; adding another consecutive-check counter on top would have been redundant. `Schedule` gained
+`pausedBy`/`pausedAt` (`src/lib/security/types.ts`), `isDue()` skips a paused schedule, and `PUT /api/security/schedule`
+clears the pause the moment a maintainer chooses ANY cadence again - their own explicit choice always wins over the
+guardrail. The alert T2 already sends for the same "failing" transition is enriched with `scheduleAutoPaused: true`
+in the same request, so the explanation arrives with the action, never separately. `ScheduledScans.tsx` shows
+"Paused automatically" distinctly from the ordinary "enabled, has not run yet" state.
+
 ```
 When a repo's health is `failing` on two consecutive scheduled checks (the same "last2.every" discipline
 `runtimeHealth()` already uses internally, so one flaky sample cannot trip it), automatically disable that repo's
@@ -151,3 +161,13 @@ one, never loops); the settings UI visibly distinguishes an auto-paused schedule
 maintainer can re-enable it in one action; the alert that explains the pause arrives before or with the pause
 itself, never silently.
 ```
+
+## Where this leaves things
+
+T0-T3 are all shipped. The honest gaps that remain, for whoever picks this up next: B52 (no true crown-jewel-specific
+trend, see Z2), B53 (the detection-gap finding's synthetic-path branch has no live exerciser now that B38 closed its
+one example), and alerting/guardrail coverage stops at OTLP (push-based, genuinely real-time) - Sentry, Vercel and
+GitHub-run/deploy-driven health changes still have no recurring check behind them, for the Vercel-Cron-cadence
+reason explained in T2. Extending that needs either persisting Sentry/Vercel history as `RuntimeBucket`s (not done
+today) or hooking the per-viewer SSE stream's own refresh loop - a deliberate choice to leave for a real need to
+surface it, not a gap nobody noticed.

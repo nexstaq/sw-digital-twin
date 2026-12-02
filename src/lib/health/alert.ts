@@ -69,10 +69,12 @@ export function detectTransitions(repo: string, current: Record<string, RuntimeV
   return { events, nextStates };
 }
 
-export function buildAlertPayload(e: AlertEvent, appOrigin: string): object {
+export function buildAlertPayload(e: AlertEvent, appOrigin: string, o: { scheduleAutoPaused?: boolean } = {}): object {
   const [source, label] = e.key.split(/:(.+)/).filter(Boolean);
   return {
     repo: e.repo, source, label: label ?? e.key, state: e.state, previousState: e.previousState,
     reasons: e.reasons, ts: e.ts, url: `${appOrigin}/health?repo=${encodeURIComponent(e.repo)}`,
+    // T3: so the alert explaining a sustained failure never arrives separately from (or after) the action it triggered
+    ...(o.scheduleAutoPaused ? { scheduleAutoPaused: true } : {}),
   };
 }
