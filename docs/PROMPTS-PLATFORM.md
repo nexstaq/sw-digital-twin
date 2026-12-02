@@ -234,6 +234,15 @@ tested the same way every existing cross-repo privacy boundary in this app is te
 
 ## Z3: A continuous-assurance / compliance report
 
+Shipped: B19's storage first — `StoredRun` (`src/lib/sim/audit.ts`), `Persist.putRun`/`getRun`/`listRuns` (all three
+adapters), wired at the single point where whitebox/graybox/redteam runs converge (`simulateAndStore()`) and at the
+CI-runner's own plan step (`/api/security/simulate/ci-plan`, with the real OIDC-proven actor as approver). The window
+each run stores is reconstructed from the run's own first audit entry, not re-derived or assumed from wall-clock time
+at store time — confirmed by a drifting-clock test, since the two coincide in a naive one. Then the report itself:
+`src/lib/security/compliance.ts` (`renderComplianceHtml`), `format=compliance` on `/api/security/report` (its own
+`from`/`to` period, defaulting to the last 90 days; never needs a prior scan to exist, since it reports on runs, not
+findings), and a "Continuous-assurance report" link on the Security page, always visible. See `docs/SECURITY-ANALYSIS.md`.
+
 ```
 Generate an auditor-facing report (reuse report.ts's HTML conventions) proving continuous, authorised, scoped
 testing happened over a chosen period: every run's ROE hash, its window, who approved it, what was found, what was

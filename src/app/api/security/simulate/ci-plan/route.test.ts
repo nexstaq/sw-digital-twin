@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryPersist } from "@/lib/persist/memory";
+import { verifyChain } from "@/lib/sim/audit";
 import { resetRateLimits } from "@/lib/security/ratelimit";
 import { fixtureWorld, SHA } from "@/lib/sim/whitebox/world";
 
@@ -59,6 +60,15 @@ describe("POST /api/security/simulate/ci-plan", () => {
     expect(Array.isArray(body.routes)).toBe(true);
     expect(typeof body.token).toBe("string");
     expect(JSON.stringify(body)).not.toMatch(/password|secret/i);
+  });
+  it("stores this run's own audit log past the run (B19), with the real OIDC-proven identity as approver", async () => {
+    ok("acme/shop");
+    const r = await call({ url: "https://staging.example.com", profile: "access", confirmed: true });
+    const { runId } = await r.json();
+    const run = await store.getRun("acme/shop", runId);
+    expect(run).toMatchObject({ runId, repo: "acme/shop", kind: "ci-runner", approvedBy: "alice" });
+    expect(run!.approvedAt).toBeLessThan(run!.window.notBefore + 60_000);
+    expect(verifyChain(run!.audit, { expectedHead: run!.head })).toMatchObject({ ok: true });
   });
   it("503s cleanly when the signing secret is not configured, rather than issuing an unsigned plan", async () => {
     delete process.env.SESSION_SECRET;

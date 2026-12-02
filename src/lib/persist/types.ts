@@ -4,6 +4,7 @@ import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { TriageEvent } from "@/lib/security/activity";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
+import type { StoredRun } from "@/lib/sim/audit";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
 
@@ -58,6 +59,11 @@ export interface Persist {
   /** a human's override past the gate, keyed by PR number; null removes it */
   getGateOverrides(repo: string): Promise<Record<string, GateOverride>>;
   putGateOverride(repo: string, prNumber: number, override: GateOverride | null): Promise<void>;
+  /** one simulation/authorised run's audit log, kept past the run itself so a compliance report can re-verify it later (Z3, B19) */
+  putRun(run: StoredRun): Promise<void>;
+  getRun(repo: string, runId: string): Promise<StoredRun | null>;
+  /** metadata only (never the full audit log) for every run in [sinceTs, untilTs], oldest first */
+  listRuns(repo: string, sinceTs: number, untilTs: number): Promise<Omit<StoredRun, "audit">[]>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

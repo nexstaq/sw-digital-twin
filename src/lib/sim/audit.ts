@@ -94,3 +94,22 @@ export function verifyChain(entries: readonly AuditEntry[], opts: { expectedHead
   if (opts.expectedHead !== undefined && opts.expectedHead !== prevHash) return { ok: false, index: entries.length, why: "the end of the log does not match the head that was recorded; entries may have been removed" };
   return { ok: true, head: prevHash };
 }
+
+/**
+ * What a continuous-assurance report (Z3) needs about one run, kept past the run itself (B19). `window`/`approvedBy`
+ * mirror the ROE's own fields (never stored in full: only its hash is logged, in the "roe" entry's own summary) —
+ * range-only runs (whitebox/graybox/redteam) need no approval, by construction; only an authorised external run
+ * (X9, "ci-runner") ever has one. `head` is asserted again at read time via `verifyChain`, never trusted blindly.
+ */
+export interface StoredRun {
+  runId: string;
+  repo: string;
+  ts: number;
+  kind: "whitebox" | "graybox" | "redteam" | "ci-runner";
+  roeHash: string;
+  window: { notBefore: number; notAfter: number };
+  approvedBy?: string;
+  approvedAt?: number;
+  head: string;
+  audit: AuditEntry[];
+}

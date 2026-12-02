@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { fixtureGraph } from "@/lib/graph/fixture";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
+import type { StoredRun } from "@/lib/sim/audit";
 import { filePersist } from "./file";
 import { memoryPersist, mergeBuckets } from "./memory";
 import { neonSql, pgPersist, type Sql } from "./pg";
@@ -161,6 +162,26 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(all).toHaveLength(MAX_EVENTS);
     expect(all.map((e) => e.id)).toEqual(all.map((e) => e.id).slice().sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))); // still oldest first
     expect(all[0].id).toBe(`e${MAX_EVENTS + 5 - MAX_EVENTS + 1}`); // the oldest MAX_EVENTS - 1 were dropped
+  });
+  it("stores a run's full audit log, lists metadata only (never the audit array) filtered by time, and keeps repos apart", async () => {
+    const p = make();
+    const run = (over: Partial<StoredRun> = {}): StoredRun => ({
+      runId: "wb_1", repo: "acme/shop", ts: 1000, kind: "whitebox", roeHash: "a".repeat(64),
+      window: { notBefore: 900, notAfter: 2000 }, head: "b".repeat(64), audit: [{ seq: 0, ts: 1000, runId: "wb_1", agent: "system", kind: "roe", summary: "s", prevHash: "0".repeat(64), hash: "c".repeat(64) }],
+      ...over,
+    });
+    expect(await p.getRun("acme/shop", "wb_1")).toBeNull();
+    await p.putRun(run());
+    expect(await p.getRun("Acme/Shop", "wb_1")).toEqual(run());
+    expect(await p.getRun("other/repo", "wb_1")).toBeNull();
+
+    await p.putRun(run({ runId: "wb_2", ts: 5000, approvedBy: "ada", approvedAt: 4999 }));
+    const listed = await p.listRuns("acme/shop", 0, 10_000);
+    expect(listed.map((r) => r.runId)).toEqual(["wb_1", "wb_2"]); // oldest first
+    expect(listed.every((r) => !("audit" in r))).toBe(true); // metadata only
+    expect(listed[1]).toMatchObject({ approvedBy: "ada", approvedAt: 4999 });
+    expect(await p.listRuns("acme/shop", 0, 1000)).toHaveLength(1); // outside the window excluded
+    expect(await p.listRuns("other/repo", 0, 10_000)).toEqual([]);
   });
 });
 

@@ -123,6 +123,18 @@ check (today it only runs the static analyzers — see B50); until then, that tr
 for code scanning and other tools), `format=json`. Push access only. All text is HTML-escaped (package names, paths and advisories
 are untrusted), only `https` links are emitted, no secret value appears, and the HTML is served with a locked CSP (no scripts at all).
 
+### Continuous-assurance report (`src/lib/security/compliance.ts`, `format=compliance`, Z3)
+An auditor-facing report over a chosen period (`from`/`to`, default last 90 days), listing every authorised run that
+happened — white-box, gray-box and red-team verify-by-simulation runs, and an external CI run (X9) — never a security
+scan itself, so it exists even for a repo that was mapped but never scanned. Each run's hash-chained audit log (X0) is
+kept past the run's own result (B19: `StoredRun`, `Persist.putRun`/`getRun`/`listRuns`) and is **re-verified from its
+own cited head on every report request**, not trusted because it is in storage; a tampered or truncated log is called
+out by name, and the rest of the report still renders. A range-only run (verify by simulation) states plainly that no
+approval was needed, by construction — it only ever touches a simulated copy; a CI-runner run states the real,
+OIDC-proven actor and when. What each run currently backs is a count by verdict, filtered live from the repo's own
+findings by `simulation.runId` — never a finding's title, path or reason. Push access only, same locked CSP as every
+other HTML report.
+
 ### Trend (`trend.ts`)
 Each scan is compared with the previous one by stable finding id: **new**, **fixed**, and the safety score over the last 30 scans.
 Re-scanning the same commit replaces its point. History lives inside the stored scan; no extra tables.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Crosshair, FileText, Loader2, ScanLine, TriangleAlert } from "lucide-react";
+import { ArrowRight, Crosshair, FileText, Loader2, ScanLine, ShieldCheck, TriangleAlert } from "lucide-react";
 import { posture as computePosture } from "@/lib/security/map";
 import { describeDelta } from "@/lib/security/trend";
 import type { AttackPath } from "@/lib/security/paths";
@@ -107,6 +107,11 @@ export function PosturePanel({ onImported, repo, set, filter, onFilter, visible,
           <a href={`/api/security/report?repo=${encodeURIComponent(repo)}&format=sarif&download=1`} className="text-ink-dim hover:text-ink" title="For GitHub code scanning and other tools">SARIF</a>
         </div>
       )}
+      <div aria-label="Continuous assurance" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <ShieldCheck size={12} className="text-ink-faint" aria-hidden />
+        <a href={`/api/security/report?repo=${encodeURIComponent(repo)}&format=compliance`} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Continuous-assurance report</a>
+        <span className="text-ink-faint">(last 90 days; every authorised run, independently re-verified)</span>
+      </div>
       {set && <StandardsPanel findings={set.findings} onOpen={onOpen} newIds={newIds} />}
       {set && <SecuritySources repo={repo} set={set} onImported={onImported} />}
       <p className="text-[11px] leading-snug text-ink-faint">Tile colour is the worst finding inside it. The number is its safety score (100 = nothing found). Findings are visible to people with write access only.</p>

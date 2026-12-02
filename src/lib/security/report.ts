@@ -5,7 +5,7 @@ import { describeDelta } from "./trend";
 import { cweSummary, owaspSummary } from "./owasp";
 import { CATEGORIES, SEVERITIES, type Finding, type FindingSet, type Severity } from "./types";
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** A URL we are willing to put in an href: https only, so an advisory link can never be `javascript:`. */
 const safeUrl = (u: string | undefined) => (u && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : undefined);
 

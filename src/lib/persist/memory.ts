@@ -5,6 +5,7 @@ import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
+import type { StoredRun } from "@/lib/sim/audit";
 import { RETENTION_MS, type Persist, type Snapshot } from "./types";
 
 /** Merge `incoming` into `existing` (same source+key+ts => summed rates, max latency, newest issue list). Also drops expired buckets. */
@@ -43,6 +44,7 @@ export function memoryPersist(): Persist {
   const events = new Map<string, TriageEvent[]>();
   const gatePolicy = new Map<string, GatePolicy>();
   const gateOverrides = new Map<string, Record<string, GateOverride>>();
+  const runs = new Map<string, Map<string, StoredRun>>();
   const k = (r: string) => r.toLowerCase();
   return {
     async getAccess(repo) { return { ...(acc.get(k(repo)) ?? {}) }; },
@@ -82,6 +84,14 @@ export function memoryPersist(): Persist {
       const cur = { ...(gateOverrides.get(k(repo)) ?? {}) };
       if (o) cur[String(prNumber)] = structuredClone(o); else delete cur[String(prNumber)];
       gateOverrides.set(k(repo), cur);
+    },
+    async putRun(run) { (runs.get(k(run.repo)) ?? runs.set(k(run.repo), new Map()).get(k(run.repo))!).set(run.runId, structuredClone(run)); },
+    async getRun(repo, runId) { return structuredClone(runs.get(k(repo))?.get(runId) ?? null); },
+    async listRuns(repo, since, until) {
+      return [...(runs.get(k(repo))?.values() ?? [])]
+        .filter((r) => r.ts >= since && r.ts <= until)
+        .sort((a, b) => a.ts - b.ts)
+        .map((r) => structuredClone({ runId: r.runId, repo: r.repo, ts: r.ts, kind: r.kind, roeHash: r.roeHash, window: r.window, approvedBy: r.approvedBy, approvedAt: r.approvedAt, head: r.head }));
     },
   };
 }

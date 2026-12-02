@@ -32,7 +32,6 @@ Other docs describe how things work today; they should not carry their own to-do
 | B17 | Simulate state in the URL, so a run can be shared | Not built |
 | B18 | Show a pipeline's jobs and its release in one view | The canvas shows one level; jobs inside a workflow appear only in the step list |
 
-| B19 | Store each run's audit log and head hash; check the head when the log is read | X3 returns them; nothing keeps them, so a cut-off tail cannot yet be detected later |
 | B20 | Per-repository and global limits on concurrent runs and total spend | X3 bounds one run; nothing bounds the number of runs |
 | B21 | Evaluate REAL models against the range: finding quality, false positives, whether any scope violation ever gets as far as the guard | X10's eval suite (golden runs + a scope-violation gate, in CI) uses scripted models throughout, same reasoning as X3: real-model evaluation needs an API key, real cost and accepts nondeterminism, none of which this suite does |
 | B22 | Widen the sanitiser's patterns, carefully | It misses three of the eight sample forms; the guard covers them, but cutting more reduces how often a model is tempted |

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FindingSet } from "@/lib/security/types";
+import { verifyChain } from "@/lib/sim/audit";
 import { diskExcerpt } from "./helpers";
 import { accessGraph, reported, shopFindings } from "../range/fixtures";
 import { patchFor, simulateAndStore, type SimDeps } from "./run";
@@ -12,16 +13,18 @@ async function rig(over: { findings?: FindingSet | null; snapshotSha?: string | 
   let stored: FindingSet | null = over.findings === undefined ? set : over.findings;
   const put = vi.fn(async (_r: string, s: FindingSet) => { stored = s; });
   const read = vi.fn(async (...a: [string, string, string, number | undefined, string | undefined]) => diskExcerpt({ path: a[2], line: a[3] } as never));
+  const putRun = vi.fn(async (run: Parameters<NonNullable<SimDeps["store"]>["putRun"]>[0]) => void run);
   const snapSha = over.snapshotSha === undefined ? SHA : over.snapshotSha;
   const deps: SimDeps = {
     store: {
       getFindings: async () => stored, putFindings: put,
       listSnapshots: async () => (snapSha ? [{ sha: snapSha, createdAt: 1 }] : []),
       getSnapshot: async () => (snapSha ? { sha: snapSha, createdAt: 1, graph } : null),
+      putRun,
     },
     excerpt: read as never, now: () => NOW,
   };
-  return { deps, put, read, stored: () => stored, set };
+  return { deps, put, read, putRun, stored: () => stored, set };
 }
 
 describe("verify by simulation, for one repository", () => {
@@ -78,6 +81,29 @@ describe("verify by simulation, for one repository", () => {
     expect(r.stored()!.findings.filter((f) => f.simulation).length).toBe(first);
     expect(r.stored()!.findings.find((f) => f.path === "app/api/invoices/route.ts" && f.ruleId === "CODE/sql-injection")!.simulation!.verdict).toBe("mitigated");
   });
+
+  it("stores each agent's own audit log past the run (B19), independently verifiable, range-only so none needs approval", async () => {
+    const r = await rig();
+    const out = await simulateAndStore("acme/shop", "t", { source: false, deps: r.deps });
+    expect(out.ok).toBe(true);
+    const kinds = r.putRun.mock.calls.map((c) => c[0].kind).sort();
+    expect(kinds).toEqual(["graybox", "redteam", "whitebox"]); // all three ran for this fixture
+    for (const [run] of r.putRun.mock.calls) {
+      expect(run.repo).toBe("acme/shop");
+      expect(run.approvedBy).toBeUndefined(); // range-only: no human approval needed, by construction
+      expect(run.audit.length).toBeGreaterThan(0);
+      expect(verifyChain(run.audit, { expectedHead: run.head })).toMatchObject({ ok: true });
+      expect(run.window.notAfter).toBeGreaterThan(run.window.notBefore);
+    }
+  });
+
+  it("derives the window from the run's own first audit entry, not from whatever time it happens to be when storing", async () => {
+    const r = await rig();
+    let calls = 0;
+    r.deps.now = () => NOW + (calls++) * 10_000; // drifts forward on every call, so "now at store time" would disagree with "now when the run started"
+    await simulateAndStore("acme/shop", "t", { source: false, deps: r.deps });
+    for (const [run] of r.putRun.mock.calls) expect(run.window.notBefore).toBe(run.audit[0].ts - 60_000);
+  });
 });
 
 describe("the patch, made again on request", () => {
@@ -116,7 +142,7 @@ describe("the white-box, gray-box and red-team agents together", () => {
     const set: FindingSet = { ...s, findings: [...s.findings, ...ACCESS] };
     let stored: FindingSet | null = set;
     const deps: SimDeps = {
-      store: { getFindings: async () => stored, putFindings: async (_r, x) => { stored = x; }, listSnapshots: async () => [{ sha: s.sha, createdAt: 1 }], getSnapshot: async () => ({ sha: s.sha, createdAt: 1, graph: accessGraph() }) },
+      store: { getFindings: async () => stored, putFindings: async (_r, x) => { stored = x; }, listSnapshots: async () => [{ sha: s.sha, createdAt: 1 }], getSnapshot: async () => ({ sha: s.sha, createdAt: 1, graph: accessGraph() }), putRun: async () => undefined },
       excerpt: (async () => null) as never, now: () => NOW, ...over,
     };
     const out = await simulateAndStore("acme/shop", "t", { source: false, deps });

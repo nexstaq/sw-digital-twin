@@ -18,7 +18,7 @@ import { proposePatch, validateDiff, type Excerpt } from "./source";
 export type SimulateOutcome = { ok: true; set: FindingSet } | { ok: false; status: 409 | 500; error: string };
 
 export interface SimDeps {
-  store?: Pick<Persist, "getFindings" | "putFindings" | "listSnapshots" | "getSnapshot">; excerpt?: typeof fetchExcerpt; now?: () => number;
+  store?: Pick<Persist, "getFindings" | "putFindings" | "listSnapshots" | "getSnapshot" | "putRun">; excerpt?: typeof fetchExcerpt; now?: () => number;
   /** test seams for the other checks */
   graybox?: typeof discoverAccess;
   redteam?: typeof discoverReachability;
@@ -80,6 +80,19 @@ export async function simulateAndStore(repo: string, token: string | undefined, 
   // a re-run replaces last time's detection-gap findings rather than piling them up, the same way an imported report replaces its own previous one
   if (blue) merged.findings = [...merged.findings.filter((f) => f.category !== "detection-gap"), ...blue.findings];
   await store.putFindings(repo, merged);
+
+  // keep each agent's own audit log past this run (B19), so a later compliance report (Z3) can re-verify it. Range-only
+  // runs need no approval by construction; the window is reconstructed from the run's own first log entry, not re-derived.
+  const toStore: { kind: "whitebox" | "graybox" | "redteam"; runId: string; run: typeof r.run }[] = [
+    { kind: "whitebox", runId: r.runId, run: r.run },
+    ...(gray ? [{ kind: "graybox" as const, runId: gray.runId, run: gray.run }] : []),
+    ...(red ? [{ kind: "redteam" as const, runId: red.runId, run: red.run }] : []),
+  ];
+  await Promise.all(toStore.map(({ kind, runId, run }) => {
+    const baseTs = run.audit[0]?.ts ?? now();
+    return store.putRun({ runId, repo, ts: baseTs, kind, roeHash: run.roeHash, window: { notBefore: baseTs - 60_000, notAfter: baseTs + 30 * 60_000 }, head: run.head, audit: run.audit });
+  }));
+
   return { ok: true, set: merged };
 }
 

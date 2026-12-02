@@ -7,10 +7,12 @@ import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
+import type { StoredRun } from "@/lib/sim/audit";
 import { mergeBuckets } from "./memory";
 import type { Persist, Snapshot, SnapshotMeta } from "./types";
 
 const SAFE_SHA = /^[0-9a-f]{40}$/;
+const SAFE_RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** JSON files under `.data/<owner>__<repo>/`. For dev and self-hosting; not safe for several writers. */
 export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.cwd(), ".data")): Persist {
@@ -95,6 +97,22 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       const cur = await readJson<Record<string, GateOverride>>(f, {});
       if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
       await writeJson(f, cur);
+    },
+    async putRun(run) {
+      if (!SAFE_RUN_ID.test(run.runId)) throw new Error("invalid runId");
+      await writeJson(path.join(/*turbopackIgnore: true*/ dir(run.repo), "runs", `${run.runId}.json`), run);
+    },
+    async getRun(repo, runId) { return SAFE_RUN_ID.test(runId) ? readJson<StoredRun | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "runs", `${runId}.json`), null) : null; },
+    async listRuns(repo, since, until) {
+      const d = path.join(/*turbopackIgnore: true*/ dir(repo), "runs");
+      let names: string[] = [];
+      try { names = await readdir(d); } catch { return []; }
+      const metas: Omit<StoredRun, "audit">[] = [];
+      for (const n of names.filter((x) => x.endsWith(".json"))) {
+        const r = await readJson<StoredRun | null>(path.join(/*turbopackIgnore: true*/ d, n), null);
+        if (r && r.ts >= since && r.ts <= until) metas.push({ runId: r.runId, repo: r.repo, ts: r.ts, kind: r.kind, roeHash: r.roeHash, window: r.window, approvedBy: r.approvedBy, approvedAt: r.approvedAt, head: r.head });
+      }
+      return metas.sort((a, b) => a.ts - b.ts);
     },
   };
 }

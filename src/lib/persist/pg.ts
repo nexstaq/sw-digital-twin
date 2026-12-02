@@ -6,6 +6,7 @@ import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
+import type { StoredRun } from "@/lib/sim/audit";
 import { mergeBuckets } from "./memory";
 import { RETENTION_MS, type Persist, type Snapshot, type SnapshotMeta } from "./types";
 
@@ -48,6 +49,10 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.triage_events (
        repo text NOT NULL, id text NOT NULL, ts bigint NOT NULL, data jsonb NOT NULL,
        PRIMARY KEY (repo, id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.runs (
+       repo text NOT NULL, run_id text NOT NULL, ts bigint NOT NULL, kind text NOT NULL, roe_hash text NOT NULL,
+       not_before bigint NOT NULL, not_after bigint NOT NULL, approved_by text, approved_at bigint, head text NOT NULL, audit jsonb NOT NULL,
+       PRIMARY KEY (repo, run_id))`,
   ];
 }
 
@@ -242,6 +247,41 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       const cur = (r[0]?.data as Record<string, GateOverride> | undefined) ?? {};
       if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
       await sql(`INSERT INTO ${t("gate_overrides")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(cur)]);
+    },
+    async putRun(run) {
+      await init();
+      await sql(
+        `INSERT INTO ${t("runs")} (repo, run_id, ts, kind, roe_hash, not_before, not_after, approved_by, approved_at, head, audit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+         ON CONFLICT (repo, run_id) DO UPDATE SET ts = EXCLUDED.ts, head = EXCLUDED.head, audit = EXCLUDED.audit`,
+        [k(run.repo), run.runId, run.ts, run.kind, run.roeHash, run.window.notBefore, run.window.notAfter, run.approvedBy ?? null, run.approvedAt ?? null, run.head, JSON.stringify(run.audit)],
+      );
+    },
+    async getRun(repo, runId) {
+      await init();
+      const r = await sql(`SELECT * FROM ${t("runs")} WHERE repo = $1 AND run_id = $2`, [k(repo), runId]);
+      const x = r[0];
+      if (!x) return null;
+      return {
+        runId: String(x.run_id), repo: String(x.repo), ts: Number(x.ts), kind: x.kind as StoredRun["kind"], roeHash: String(x.roe_hash),
+        window: { notBefore: Number(x.not_before), notAfter: Number(x.not_after) },
+        ...(x.approved_by ? { approvedBy: String(x.approved_by) } : {}), ...(x.approved_at ? { approvedAt: Number(x.approved_at) } : {}),
+        head: String(x.head), audit: x.audit as StoredRun["audit"],
+      };
+    },
+    async listRuns(repo, since, until) {
+      await init();
+      const r = await sql(
+        `SELECT repo, run_id, ts, kind, roe_hash, not_before, not_after, approved_by, approved_at, head FROM ${t("runs")}
+         WHERE repo = $1 AND ts >= $2 AND ts <= $3 ORDER BY ts`,
+        [k(repo), since, until],
+      );
+      return r.map((x) => ({
+        runId: String(x.run_id), repo: String(x.repo), ts: Number(x.ts), kind: x.kind as StoredRun["kind"], roeHash: String(x.roe_hash),
+        window: { notBefore: Number(x.not_before), notAfter: Number(x.not_after) },
+        ...(x.approved_by ? { approvedBy: String(x.approved_by) } : {}), ...(x.approved_at ? { approvedAt: Number(x.approved_at) } : {}),
+        head: String(x.head),
+      }));
     },
   };
 }

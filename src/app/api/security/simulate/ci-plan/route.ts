@@ -46,9 +46,17 @@ export async function POST(req: Request) {
   if (!snap) return err("Map the repository first: the plan is built from its map.", 409);
 
   const now = Date.now();
+  const approvedBy = v.claims.actor ?? v.claims.repository;
   const plan = await buildPlan({
     repo, url: body.data.url, profile: body.data.profile, sha: set.sha, graph: snap.graph, set,
-    approvedBy: v.claims.actor ?? v.claims.repository, now: () => now,
+    approvedBy, now: () => now,
+  });
+
+  // keeps this run's audit log past the run itself (B19), with the real OIDC-proven approval a range-only run never has
+  await store.putRun({
+    runId: plan.runId, repo, ts: now, kind: "ci-runner", roeHash: plan.run.roeHash,
+    window: { notBefore: now - 60_000, notAfter: now + 30 * 60_000 }, approvedBy, approvedAt: now - 60_000,
+    head: plan.head, audit: plan.run.audit,
   });
 
   const token = seal({ v: 1, repo, url: body.data.url, profile: body.data.profile, controlPath: plan.controlPath, routes: plan.routes.map((r) => r.path), exp: now + 35 * 60_000 }, process.env.SESSION_SECRET!);
