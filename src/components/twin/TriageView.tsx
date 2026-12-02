@@ -16,6 +16,7 @@ import { AgentAllowlist } from "./AgentAllowlist";
 import { Canvas } from "./Canvas";
 import { FindingPanel } from "./FindingPanel";
 import { AgentTokenPanel } from "./AgentTokenPanel";
+import { AlertWebhookPanel } from "./AlertWebhookPanel";
 import { SecurityGate } from "./SecurityGate";
 import { GradeRing, SeverityBadge } from "./securityUi";
 import { useSecurity } from "./useSecurity";
@@ -211,6 +212,7 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
         <AgentAllowlist repo={repo} />
         <SecurityGate repo={repo} />
         <AgentTokenPanel repo={repo} />
+        <AlertWebhookPanel repo={repo} />
       </div>
       {open && set && <FindingPanel finding={open} repo={repo} sha={set.sha} onClose={() => setOpen(null)} onLocate={() => locate(open)} />}
     </div>

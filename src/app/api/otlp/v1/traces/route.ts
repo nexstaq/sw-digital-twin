@@ -1,6 +1,8 @@
+import { appOrigin } from "@/lib/auth/origin";
 import { bucketsFromTraces, TracesBody } from "@/lib/connectors/otlp";
 import { LIMITS, rateLimit, tooMany } from "@/lib/security/ratelimit";
 import { otlpAuthorized, otlpConfigured } from "@/lib/connectors/otlp-config";
+import { checkAndSendAlerts } from "@/lib/health/alertRun";
 import { poke } from "@/lib/github/bus";
 import { persist } from "@/lib/persist";
 
@@ -34,7 +36,12 @@ export async function POST(req: Request) {
   if (!parsed?.success) return Response.json({ error: "Not a valid OTLP traces payload." }, { status: 400 });
 
   const buckets = bucketsFromTraces(parsed.data);
-  if (buckets.length) { await persist().putBuckets(repo, buckets); poke(repo); }
+  if (buckets.length) {
+    await persist().putBuckets(repo, buckets);
+    poke(repo);
+    // T2: a transition alert, if one is configured. Best-effort: a slow or dead receiver never fails ingestion itself.
+    try { await checkAndSendAlerts(repo, appOrigin(req)); } catch { /* a failed send is already retried on the next batch */ }
+  }
   // OTLP success response: an empty partialSuccess means everything was accepted
   return Response.json({ partialSuccess: {} });
 }

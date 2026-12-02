@@ -146,6 +146,19 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(await p.revokeShare("acme/shop", "abc", 200)).toBe(true);
     expect((await p.listAgentTokens("acme/shop"))[0].revokedAt).toBe(99); // unaffected by the share's own revoke
   });
+  it("stores one alert webhook per repo, including its per-series last-alerted state, and null removes it (T2)", async () => {
+    const p = make();
+    expect(await p.getAlertWebhook("acme/shop")).toBeNull();
+    const w = { url: "https://example.com/hook", secret: "s3cr3t", createdBy: "nexstaq", createdAt: 1, lastStates: { "otlp:api": "degraded" as const } };
+    await p.putAlertWebhook("acme/shop", w);
+    expect(await p.getAlertWebhook("Acme/Shop")).toEqual(w);
+    expect(await p.getAlertWebhook("other/repo")).toBeNull();
+    const updated = { ...w, lastStates: { "otlp:api": "failing" as const } };
+    await p.putAlertWebhook("acme/shop", updated);
+    expect(await p.getAlertWebhook("acme/shop")).toEqual(updated);
+    await p.putAlertWebhook("acme/shop", null);
+    expect(await p.getAlertWebhook("acme/shop")).toBeNull();
+  });
   it("stores and filters buckets per repo (case-insensitive)", async () => {
     const p = make();
     await p.putBuckets("Acme/Shop", [b(), b({ ts: NOW - 5000 })]);

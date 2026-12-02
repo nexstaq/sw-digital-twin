@@ -2,7 +2,7 @@ import type { Status } from "@/lib/graph/types";
 import { ewmaAnomaly } from "./anomaly";
 import type { RuntimeBucket } from "./signals";
 
-const WINDOW = 12 * 3_600_000; // history used for the baseline
+export const WINDOW = 12 * 3_600_000; // history used for the baseline
 const MIN_FRESH = 45 * 60_000; // older than this (or 2.5 sampling steps, for hourly sources) and we say nothing rather than guess
 const ERR_FAIL = 0.05;
 const ERR_WARN = 0.02;

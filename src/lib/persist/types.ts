@@ -2,6 +2,7 @@ import type { TwinGraph } from "@/lib/graph/types";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import type { AlertWebhook } from "@/lib/health/alert";
 import type { TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
@@ -70,6 +71,9 @@ export interface Persist {
   addAgentToken(repo: string, token: AgentToken): Promise<void>;
   /** false when there is no such live token */
   revokeAgentToken(repo: string, id: string, at: number): Promise<boolean>;
+  /** T2: the one outbound alert webhook configured per repo; null removes it. Includes the per-series last-alerted state, so a check is idempotent. */
+  getAlertWebhook(repo: string): Promise<AlertWebhook | null>;
+  putAlertWebhook(repo: string, webhook: AlertWebhook | null): Promise<void>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import type { AlertWebhook } from "@/lib/health/alert";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
@@ -30,6 +31,7 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
   };
   const sharesFile = (repo: string) => path.join(/*turbopackIgnore: true*/ dir(repo), "shares.json");
   const agentTokensFile = (repo: string) => path.join(/*turbopackIgnore: true*/ dir(repo), "agent-tokens.json");
+  const alertWebhookFile = (repo: string) => path.join(/*turbopackIgnore: true*/ dir(repo), "alert-webhook.json");
   return {
     async getAccess(repo) { return readJson<AccessSettings>(path.join(/*turbopackIgnore: true*/ dir(repo), "access.json"), {}); },
     async putAccess(repo, a) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "access.json"), a); },
@@ -126,5 +128,7 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       await writeJson(agentTokensFile(repo), all);
       return true;
     },
+    async getAlertWebhook(repo) { return readJson<AlertWebhook | null>(alertWebhookFile(repo), null); },
+    async putAlertWebhook(repo, w) { await writeJson(alertWebhookFile(repo), w); },
   };
 }

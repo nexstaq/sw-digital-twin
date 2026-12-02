@@ -1,6 +1,7 @@
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import type { AlertWebhook } from "@/lib/health/alert";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
@@ -38,6 +39,7 @@ export function memoryPersist(): Persist {
   const ovr = new Map<string, Overrides>();
   const shares = new Map<string, Share[]>();
   const agentTokens = new Map<string, AgentToken[]>();
+  const alertWebhooks = new Map<string, AlertWebhook>();
   const found = new Map<string, FindingSet>();
   const doms = new Map<string, DomainEntry[]>();
   const agents = new Map<string, string[]>();
@@ -103,5 +105,7 @@ export function memoryPersist(): Persist {
       t.revokedAt = at;
       return true;
     },
+    async getAlertWebhook(repo) { return structuredClone(alertWebhooks.get(k(repo)) ?? null); },
+    async putAlertWebhook(repo, w) { if (w) alertWebhooks.set(k(repo), structuredClone(w)); else alertWebhooks.delete(k(repo)); },
   };
 }

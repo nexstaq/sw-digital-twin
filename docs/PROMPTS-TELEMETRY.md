@@ -105,6 +105,22 @@ correct node and the correct cause at every scrubbed point, with a dedicated e2e
 
 ## T2: An alert webhook on a verdict transition
 
+Shipped: `src/lib/health/alert.ts` (`AlertWebhook`, `alertWebhookUrl`, `signAlertPayload`, `detectTransitions`,
+`buildAlertPayload`) and `src/lib/health/alertRun.ts` (`checkAndSendAlerts`, the one impure orchestration step).
+`Persist.getAlertWebhook`/`putAlertWebhook` (all three adapters) store the config, including the per-series
+last-alerted state so a repeat check is idempotent; `/api/alert-webhook` (GET/POST/DELETE, push access) lets a
+maintainer configure it, and `AlertWebhookPanel` on the Triage page is where they do it. Wired into
+`/api/otlp/v1/traces` (the only source this app actually persists as `RuntimeBucket` history today - see T1's own
+correction about Sentry/Vercel): a failed delivery keeps the OLD recorded state rather than marking a transition as
+"handled", so the exact same transition is detected and retried on the next batch rather than dropped silently.
+**Known, deliberate scope boundary**: alerting only triggers from OTLP ingestion (push-based, genuinely real-time);
+Sentry, Vercel and GitHub-run/deploy-driven health changes are not yet wired into a recurring check, because the
+app's only other re-check path (the per-viewer live SSE stream) runs only while someone has the page open, and
+Vercel's own Cron on the Hobby plan this app targets runs at most once a day (`docs/SECURITY-ANALYSIS.md`) — too
+coarse for "near real-time" alerting. Extending alerting to those sources needs either persisting their buckets
+(not done today - see `src/lib/connectors/collect.ts`) or hooking the SSE stream's own refresh loop, left as a
+follow-up rather than forced into this prompt's scope.
+
 ```
 A maintainer configures an outbound webhook URL (and gets a signing secret, HMAC-signed the same way this app
 already verifies GitHub's own webhooks, so a receiver can verify authenticity) per repo. When a node's

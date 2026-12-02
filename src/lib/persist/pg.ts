@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
+import type { AlertWebhook } from "@/lib/health/alert";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
@@ -57,6 +58,7 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.agent_tokens (
        repo text NOT NULL, id text NOT NULL, hash text NOT NULL, label text, created_by text NOT NULL, created_at bigint NOT NULL, revoked_at bigint,
        PRIMARY KEY (repo, id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.alert_webhook (repo text PRIMARY KEY, data jsonb NOT NULL)`,
   ];
 }
 
@@ -303,6 +305,16 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       await init();
       const r = await sql(`UPDATE ${t("agent_tokens")} SET revoked_at = $3 WHERE repo = $1 AND id = $2 AND revoked_at IS NULL RETURNING id`, [k(repo), id, at]);
       return r.length > 0;
+    },
+    async getAlertWebhook(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("alert_webhook")} WHERE repo = $1`, [k(repo)]);
+      return (r[0]?.data as AlertWebhook | undefined) ?? null;
+    },
+    async putAlertWebhook(repo, w) {
+      await init();
+      if (!w) { await sql(`DELETE FROM ${t("alert_webhook")} WHERE repo = $1`, [k(repo)]); return; }
+      await sql(`INSERT INTO ${t("alert_webhook")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(w)]);
     },
   };
 }
