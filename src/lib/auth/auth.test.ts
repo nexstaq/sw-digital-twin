@@ -1,8 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { authorizeUrl, exchangeCode, fetchUser, listRepos, refreshTokens, repoAccess } from "./github";
+import { authorizeUrl, exchangeCode, fetchUser, listRepos, orgRole, refreshTokens, repoAccess } from "./github";
 import { open, parseCookies, readSession, safeReturnTo, seal, setCookie, type Session } from "./session";
-import { authorizeRepo, viewerOf } from "./viewer";
+import { authorizeOrg, authorizeRepo, viewerOf } from "./viewer";
 import { tokenFor } from "@/lib/github/app";
 
 const SECRET = "x".repeat(40);
@@ -89,6 +89,13 @@ describe("GitHub OAuth helpers", () => {
   });
   it("fetchUser returns null for a rejected token", async () => {
     expect(await fetchUser("bad", vi.fn(async () => json({}, { status: 401 })) as unknown as typeof fetch)).toBeNull();
+  });
+  it("reports this user's own org role, asked with their own token, and null when they are not a member at all", async () => {
+    const f = (code: number, body: unknown) => vi.fn(async () => json(body, { status: code })) as unknown as typeof fetch;
+    expect(await orgRole("tok", "acme", f(200, { role: "admin", state: "active" }))).toEqual({ role: "admin", active: true });
+    expect(await orgRole("tok", "acme", f(200, { role: "member", state: "active" }))).toEqual({ role: "member", active: true });
+    expect(await orgRole("tok", "acme", f(200, { role: "admin", state: "pending" }))).toEqual({ role: "admin", active: false });
+    expect(await orgRole("tok", "acme", f(404, {}))).toBeNull();
   });
 });
 
@@ -191,6 +198,34 @@ describe("authorizeRepo: a view limited to maintainers", () => {
   });
   it("cannot read the setting: refuses rather than guessing", async () => {
     expect(await run({ ...pub, ...anon, ...app, settings: async () => { throw new Error("db down"); } }, "map")).toMatchObject({ ok: false, status: 502 });
+  });
+});
+
+describe("authorizeOrg: only this organisation's own owners and admins", () => {
+  const signedIn = { viewer: async () => ({ session: session() }) };
+  const anon = { viewer: async () => null };
+  const run = (deps: object) => authorizeOrg(req(), "acme", { deps: deps as never });
+
+  it("signed out: 401, and GitHub is never even asked for a role", async () => {
+    const orgRoleSpy = vi.fn(async () => ({ role: "admin" as const, active: true }));
+    expect(await run({ ...anon, orgRole: orgRoleSpy })).toMatchObject({ ok: false, status: 401 });
+    expect(orgRoleSpy).not.toHaveBeenCalled();
+  });
+  it("signed in, not a member of the org at all: 403", async () => {
+    expect(await run({ ...signedIn, orgRole: async () => null })).toMatchObject({ ok: false, status: 403 });
+  });
+  it("a plain member (not an owner/admin): 403, even though they are in the org", async () => {
+    expect(await run({ ...signedIn, orgRole: async () => ({ role: "member", active: true }) })).toMatchObject({ ok: false, status: 403 });
+  });
+  it("a pending (not yet active) admin invite: 403", async () => {
+    expect(await run({ ...signedIn, orgRole: async () => ({ role: "admin", active: false }) })).toMatchObject({ ok: false, status: 403 });
+  });
+  it("an active admin: let in, with their own token (never a shared one)", async () => {
+    const r = await run({ ...signedIn, orgRole: async () => ({ role: "admin", active: true }) });
+    expect(r).toMatchObject({ ok: true, login: "octo", token: "gho_user" });
+  });
+  it("a GitHub outage while checking role is a 502, not an accidental allow", async () => {
+    expect(await run({ ...signedIn, orgRole: async () => { throw new Error("boom"); } })).toMatchObject({ ok: false, status: 502 });
   });
 });
 

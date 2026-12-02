@@ -2,7 +2,7 @@ import { needsMaintainer, type AccessSettings, type ViewId } from "@/lib/access/
 import { isPublicRepo } from "@/lib/github/signals";
 import { persist } from "@/lib/persist";
 import { tokenFor } from "@/lib/github/app";
-import { oauthConfig, refreshTokens, repoAccess, type RepoAccess } from "./github";
+import { oauthConfig, orgRole, refreshTokens, repoAccess, type RepoAccess } from "./github";
 import { parseCookies, readSession, SESSION_COOKIE, SESSION_TTL_MS, seal, secretOk, setCookie, type Session } from "./session";
 
 const REFRESH_WINDOW = 5 * 60_000;
@@ -60,6 +60,26 @@ export async function authorizeRepo(req: Request, repo: string, o: { need?: "rea
   if (!access.read) return { ok: false, status: 403, message: "GitHub says your account can't see this repository." };
   if (need === "push" && !access.push) return { ok: false, status: 403, message: limited ? "This view is limited to the repository's maintainers." : "You need write access to this repository to change it." };
   return { ok: true, private: access.private, access, login: v.session.login, token: (await d.appToken(repo, { installationOnly: true })) ?? v.session.token, setCookie: v.setCookie };
+}
+
+export type OrgAuthz =
+  | { ok: true; login: string; token: string; setCookie?: string }
+  | { ok: false; status: 401 | 403 | 502; message: string };
+
+/**
+ * Who may see the organisation-level dashboard (Z2): a GitHub organisation **owner or admin**, checked with their
+ * own token, never our app's. Deliberately narrower than per-repo push access — a repo maintainer who is not an org
+ * admin does not get to see every other repo's aggregate state just because they can push to one of them. This is
+ * an existing GitHub role, not a new one invented by this app, so there is nothing extra to configure or forget.
+ */
+export async function authorizeOrg(req: Request, org: string, o: { deps?: { orgRole?: typeof orgRole; viewer?: typeof viewerOf } } = {}): Promise<OrgAuthz> {
+  const d = { orgRole, viewer: viewerOf, ...o.deps };
+  const v = await d.viewer(req);
+  if (!v) return { ok: false, status: 401, message: "Sign in with GitHub to see the organisation dashboard." };
+  let role: Awaited<ReturnType<typeof orgRole>>;
+  try { role = await d.orgRole(v.session.token, org); } catch { return { ok: false, status: 502, message: "Could not check your role with GitHub." }; }
+  if (!role || !role.active || role.role !== "admin") return { ok: false, status: 403, message: "The organisation dashboard is limited to this organisation's owners and admins." };
+  return { ok: true, login: v.session.login, token: v.session.token, setCookie: v.setCookie };
 }
 
 /** Attach a refreshed-session cookie to a response. */

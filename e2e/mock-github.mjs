@@ -112,6 +112,10 @@ createServer((req, res) => {
   // ---- api.github.com
   if (p === "/user") return authed(req) ? json(res, 200, { id: 1, login: "alice", avatar_url: null }) : json(res, 401, {});
   if (p === "/user/installations") return authed(req) ? json(res, 200, { installations: [{ id: 1, account: { login: "acme", avatar_url: null } }] }) : json(res, 401, {});
+  if ((m = /^\/user\/memberships\/orgs\/([\w-]+)$/.exec(p))) {
+    if (!authed(req)) return json(res, 401, {});
+    return m[1] === "acme" ? json(res, 200, { role: "admin", state: "active" }) : json(res, 404, { message: "Not Found" });
+  }
   if (p === "/user/installations/1/repositories") {
     return json(res, 200, { repositories: Object.entries(REPOS).map(([full_name, r]) => ({ full_name, private: r.private, description: "Fixture repo", language: "TypeScript", pushed_at: ago(2), permissions: { push: true } })) });
   }

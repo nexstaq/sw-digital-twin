@@ -123,6 +123,14 @@ check (today it only runs the static analyzers — see B50); until then, that tr
 for code scanning and other tools), `format=json`. Push access only. All text is HTML-escaped (package names, paths and advisories
 are untrusted), only `https` links are emitted, no secret value appears, and the HTML is served with a locked CSP (no scripts at all).
 
+#### Organisation-level dashboard (`src/lib/org/dashboard.ts`, `/api/org/dashboard`, `/org`, Z2)
+Aggregates every repository a GitHub organisation has connected, in one view: each repo's grade, its existing safety-score
+trend (B52: a proxy for crown-jewel exposure, not computed from the graph), recent agent-authored activity (Z0, trailing
+24h) and any security-gate (Z1) block still pending a human override. Limited to the organisation's own GitHub owners and
+admins (`authorizeOrg`, checked with the viewer's own token against `/user/memberships/orgs/{org}`) — an existing GitHub
+role, not a new one this app invents, so a maintainer who can push to one connected repo never sees another repo's
+aggregate state for free. Never exposes a finding's own title, path or reason; only counts and a grade.
+
 ### Continuous-assurance report (`src/lib/security/compliance.ts`, `format=compliance`, Z3)
 An auditor-facing report over a chosen period (`from`/`to`, default last 90 days), listing every authorised run that
 happened — white-box, gray-box and red-team verify-by-simulation runs, and an external CI run (X9) — never a security

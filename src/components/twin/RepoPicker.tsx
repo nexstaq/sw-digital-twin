@@ -38,6 +38,7 @@ export function RepoPicker() {
   }, [signedIn]);
 
   const shown = useMemo(() => (repos ?? []).filter((r) => r.fullName.toLowerCase().includes(q.toLowerCase())), [repos, q]);
+  const owners = useMemo(() => [...new Set((repos ?? []).map((r) => r.owner))].sort(), [repos]);
   const go = (repo: string) => router.push(`/scan?repo=${encodeURIComponent(repo)}`);
 
   return (
@@ -78,6 +79,12 @@ export function RepoPicker() {
             </div>
             {session?.installUrl && <a href={session.installUrl} className="ml-auto flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm text-ink-dim hover:text-ink"><Plus size={14} aria-hidden />Add repositories</a>}
           </div>
+          {owners.length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-faint">
+              Organisation dashboard:
+              {owners.map((o) => <a key={o} href={`/org?org=${encodeURIComponent(o)}`} className="font-mono text-accent hover:underline">{o}</a>)}
+            </p>
+          )}
 
           {err && <p role="alert" className="mt-4 text-sm text-failing">{err}</p>}
           {!repos && !err && <p className="mt-6 flex items-center gap-2 text-sm text-ink-dim"><Loader2 size={14} className="animate-spin" />Loading your repositories…</p>}

@@ -69,6 +69,7 @@ Other docs describe how things work today; they should not carry their own to-do
 
 | B50 | Scope the white-box, gray-box, red-team **and blue** checks (X4-X7) to the blast radius Y1 already computes, instead of re-running them over the whole map on every incremental trigger | Y1 shipped the static-analyzer half only; each agent's own internals need their own pass to accept a path filter the way whitebox's `VerifyInput.only` already does. Until the blue/X7 half lands, Z1's `undetectedPrivileged` gate trigger is configurable but can never actually fire |
 | B51 | A mutable e2e GitHub fixture (a second, deliberately-added commit the mock can serve on demand), so a real push can be shown producing a genuinely new finding | Y3's e2e test proves the webhook→SSE→UI→reload path with a real (but unchanged) push; it could not also demonstrate a *new* finding without risking the 121 other e2e tests built on the current fixture's one static, fixed commit |
+| B52 | A true crown-jewel-exposure trend per repo on the org dashboard (Z2), computed from each repo's graph and attack paths, not the overall safety score | Fetching and running `securityTriage` against every connected repo's graph on every dashboard load was judged too costly for a first cut; today's score already caps at D/F the moment a finding reaches a crown jewel, so it stands in as a proxy |
 
 ## Quality and verification
 

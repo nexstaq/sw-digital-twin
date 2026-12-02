@@ -61,6 +61,15 @@ export async function repoAccess(token: string, repo: string, f: typeof fetch = 
   return v;
 }
 
+export interface OrgRole { role: "admin" | "member"; active: boolean }
+const Membership = z.object({ role: z.enum(["admin", "member"]), state: z.enum(["active", "pending"]) });
+
+/** This user's own role in a GitHub organisation, asked with THEIR token (never the app's). Null when they are not a member at all. */
+export async function orgRole(token: string, org: string, f: typeof fetch = fetch): Promise<OrgRole | null> {
+  const r = await ghJson(`/user/memberships/orgs/${org}`, token, Membership, f);
+  return r ? { role: r.role, active: r.state === "active" } : null;
+}
+
 const Installs = z.object({ installations: z.array(z.object({ id: z.number(), account: z.object({ login: z.string(), avatar_url: z.string().nullish() }).nullable() })) });
 const InstallRepos = z.object({ repositories: z.array(z.object({ full_name: z.string(), private: z.boolean(), description: z.string().nullish(), language: z.string().nullish(), pushed_at: z.string().nullish(), permissions: z.object({ push: z.boolean().optional(), admin: z.boolean().optional() }).optional() })) });
 

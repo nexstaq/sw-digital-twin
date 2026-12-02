@@ -219,6 +219,20 @@ Triage dashboard's live feed (Y3) and cannot be forged by anyone without push ac
 
 ## Z2: An organisation-level live board
 
+Shipped: an organisation-level access model is `orgRole()` (`src/lib/auth/github.ts`, GitHub's own `/user/memberships/orgs/{org}`)
+and `authorizeOrg()` (`src/lib/auth/viewer.ts`) — an existing GitHub role (organisation owner/admin), checked with the
+viewer's own token, never a new role invented by this app, so a repo maintainer who is not an org admin never sees
+another repo's aggregate state just because they can push to one of them. The aggregation itself is pure
+(`src/lib/org/dashboard.ts`: `summarizeRepo`, `buildOrgDashboard`), fed by `listRepos` (filtered to the org) plus
+each repo's own `Persist` state — findings (for the grade and the existing score trend, reusing `FindingSet.trend`,
+not a second time-series store), triage events (Z0's agent tag, in a trailing window) and gate overrides (Z1, to
+tell a still-pending block from an already-overridden one). Wired at `/api/org/dashboard?org=`, the `/org?org=` page,
+and a link per distinct owner on the repo picker. **Known gap** (B52): "crown-jewel-exposure trend" is the repo's existing overall safety-score trend, not a
+crown-jewel-specific metric — a true crown-only trend needs each repo's graph and its attack-path computation
+(`securityTriage`) at dashboard-build time, which this prompt deliberately does not fetch for every connected repo
+on every load; the score already caps hard at D/F the moment any finding reaches a crown jewel (see `posture()`),
+so it is a reasonable proxy today, not the real thing.
+
 ```
 Aggregate the Triage dashboard (Y0/Y3) across every repository an organisation has connected: one dashboard
 showing which repos have agents actively committing right now, which commits are pending the Z1 gate, and a
