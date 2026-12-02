@@ -52,6 +52,16 @@ export function runtimeHealth(all: RuntimeBucket[], t: number): RuntimeVerdict |
     reasons.push(`p95 latency ${ms(la.latest)} (normally ${ms(la.mean)})`);
   }
 
+  // request VOLUME, judged only against its own baseline (B38): catches a flood of ordinary, error-free, equal-latency
+  // reads (read amplification, scraping) that the two checks above cannot see by construction. Never escalates to
+  // "failing" by itself - unlike an elevated error rate, a volume spike is not on its own proof of an incident.
+  const vol = b.filter((x) => x.requests !== undefined).map((x) => x.requests!);
+  const va = ewmaAnomaly(vol, { floor: 1 });
+  if (va?.anomalous && va.ratio >= 2) {
+    state = worse(state, "degraded");
+    reasons.push(`${num(va.latest)} requests/min (normally ${num(va.mean)})`);
+  }
+
   const last = b[b.length - 1];
   const links = state === "nominal" ? [] : (last.top ?? []).slice(0, 3).map((i) => ({ label: `${i.title} · ${i.count}`, url: i.url, ok: false }));
   const series = rate.length >= 2 ? rate.map((r) => Math.min(1, r / 0.1)) : b.map((x) => x.errors ?? 0);

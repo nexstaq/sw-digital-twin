@@ -1,5 +1,4 @@
 import { applyHealth } from "@/lib/health/engine";
-import { ewmaAnomaly } from "@/lib/health/anomaly";
 import { findIncident, sampleFrames, type Incident } from "@/lib/health/incident";
 import type { TwinGraph } from "@/lib/graph/types";
 import { fingerprint } from "@/lib/security/util";
@@ -104,7 +103,7 @@ const SUGGESTION: Record<WeaknessKind, string> = {
   "pipeline-injection": "A pipeline an outsider triggered still reports success like any other green run: the engine only tracks pass/fail, never who or what triggered it. Add a check for workflow runs triggered by a pull request from a fork, or for who approved the resulting deploy.",
   "pipeline-misconfig": "A misconfigured pipeline is not, by itself, an event the health engine would see happen. Detection belongs in the pipeline analysis (this scanner), not the health engine.",
 };
-const READ_AMPLIFICATION_SUGGESTION = "The engine judges error rate and latency; it has no signal for request VOLUME at all, so a flood of ordinary, successful, equal-latency reads is invisible to it however large it gets. Add a request-rate anomaly check (the same EWMA method already used for errors and latency, applied to request counts instead).";
+const READ_AMPLIFICATION_SUGGESTION = "The engine does have a request-volume check (B38), but it did not trigger on this flood's exact shape or size. Check whether the flood ran long enough to clear the EWMA baseline window, or widen the check's ratio/floor for this route.";
 
 /** a concrete path with every parameter filled in with one of two synthetic ids ("1" is always user A's own object; "2" is someone else's) */
 const pathWith = (ep: EndpointSpec, id: "1" | "2") => `/${ep.segments.map((s) => (isParam(s) ? id : s)).join("/")}`;
@@ -236,6 +235,12 @@ function combinedReplay(spec: RangeSpec, graph: TwinGraph, candidates: RangeSpec
 }
 
 /** a flood of ordinary, error-free, equal-latency reads of a crown-jewel route: missed by the real engine (no volume signal exists), detected by a labelled candidate rule */
+/**
+ * B38 closed this gap in the real engine: `runtimeHealth()` now has its own request-volume EWMA check, the same
+ * method this function used to merely demonstrate as a "candidate". This check now proves the FIX, not the gap -
+ * it still runs the exact flood scenario end to end against the real engine, so a future regression in that check
+ * (not this fixture) would show up here as a newly "missed" row, not silently.
+ */
 function checkReadAmplification(spec: RangeSpec, graph: TwinGraph, baseTs: number): Coverage | null {
   if (!spec.datastores.length) return null;
   const route = spec.endpoints.find((e) => (e.method === "GET" || e.method === "PAGE") && !e.segments.some(isParam));
@@ -251,18 +256,10 @@ function checkReadAmplification(spec: RangeSpec, graph: TwinGraph, baseTs: numbe
   const node = after.nodes.find((n) => n.id === route.ownerId);
   const engineDetected = node?.state === "degraded" || node?.state === "failing";
 
-  const bucket = (signals.runtime ?? []).filter((b) => b.key === route.ownerId).sort((a, b) => a.ts - b.ts);
-  const volume = bucket.map((b) => b.requests ?? 0);
-  let detectedAtBucket = -1;
-  for (let i = HEALTHY_ROUNDS; i < volume.length; i++) if (ewmaAnomaly(volume.slice(0, i + 1), { floor: 1 })?.anomalous) { detectedAtBucket = i; break; }
-  const candidateDetected = detectedAtBucket >= 0;
-
   const floodReads = PER_ROUND * FLOOD_MULTIPLIER, normalReads = PER_ROUND;
   const note = engineDetected
-    ? `A flood of ${floodReads} successful, error-free reads a bucket (vs ${normalReads} normally) was flagged by the live health rules.`
-    : candidateDetected
-      ? `A flood of ${floodReads} successful, error-free reads a bucket (vs ${normalReads} normally) was not flagged by the live health rules, but a candidate request-volume check would have flagged it after ${detectedAtBucket - HEALTHY_ROUNDS + 1} flood bucket(s).`
-      : `A flood of ${floodReads} successful, error-free reads a bucket (vs ${normalReads} normally) was not flagged by the live health rules, and the candidate volume check also did not trigger with this shape of traffic.`;
+    ? `A flood of ${floodReads} successful, error-free reads a bucket (vs ${normalReads} normally) was flagged by the live health rules' request-volume check (B38).`
+    : `A flood of ${floodReads} successful, error-free reads a bucket (vs ${normalReads} normally) was not flagged by the live health rules, even with the request-volume check (B38) in place.`;
   return {
     kind: "read-amplification", nodeId: route.ownerId, label: `${req.method} ${route.path}`, outcome: engineDetected ? "detected" : "missed",
     ...(engineDetected ? { timeToDetectMs: 0 } : { suggestion: READ_AMPLIFICATION_SUGGESTION }), note,

@@ -67,6 +67,23 @@ describe("runtimeHealth", () => {
     expect(v.reasons[0]).toMatch(/40 errors\/min \(normally 2\.\d\)/);
     expect(v.links[0].url).toBe("https://sentry.io/i/1");
   });
+  it("catches a flood of successful, error-free reads by request volume alone (B38): invisible to error rate and latency", () => {
+    const v = runtimeHealth(series(30, (i) => ({ errors: 0, requests: i >= 28 ? 500 : 100, p95Ms: 40 })), T)!;
+    expect(v.state).toBe("degraded");
+    expect(v.reasons[0]).toMatch(/500 requests\/min \(normally 1\d\d\)/);
+  });
+  it("never escalates to failing from a volume anomaly alone, however large the spike: more traffic is not proof of an incident", () => {
+    const v = runtimeHealth(series(30, (i) => ({ errors: 0, requests: i >= 28 ? 50_000 : 100, p95Ms: 40 })), T)!;
+    expect(v.state).toBe("degraded");
+  });
+  it("a volume anomaly under 2x its baseline is noted by the EWMA model but does not degrade the node on its own", () => {
+    const v = runtimeHealth(series(30, (i) => ({ errors: 0, requests: i >= 28 ? 14 : 10 + (i % 2) * 0.2, p95Ms: 40 })), T)!;
+    expect(v.state).toBe("nominal");
+  });
+  it("a gradual, honestly-growing traffic pattern never trips the volume check", () => {
+    const v = runtimeHealth(series(30, (i) => ({ errors: 0, requests: 100 + i, p95Ms: 40 })), T)!;
+    expect(v.state).toBe("nominal");
+  });
 });
 
 const node = (n: Partial<TwinNode> & Pick<TwinNode, "id" | "level" | "label">): TwinNode => ({

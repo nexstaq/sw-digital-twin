@@ -12,23 +12,17 @@ const SHA = "b".repeat(40);
 const run = (set: FindingSet, over: Partial<Parameters<typeof assessDetection>[0]> = {}) => assessDetection({ repo: "acme/shop", sha: SHA, graph: shopGraph(), set, now: () => NOW, ...over });
 const byKind = (r: DetectionResult, kind: string) => r.coverage.find((c) => c.kind === kind);
 
-describe("the acceptance case: a stealthy step is missed by the real engine, and detected once the suggested rule is applied", () => {
-  it("a flood of ordinary, error-free reads of a crown-jewel route is not flagged by the live health rules", () => {
+describe("the acceptance case: a once-stealthy step is now caught by the real engine itself (B38)", () => {
+  it("a flood of ordinary, error-free reads of a crown-jewel route IS now flagged by the live health rules", () => {
     const r = run(shopFindings());
     const amp = byKind(r, "read-amplification")!;
-    expect(amp).toMatchObject({ outcome: "missed", nodeId: expect.any(String) });
-    expect(amp.suggestion).toMatch(/request-rate anomaly|request-volume/i);
-    expect(amp.timeToDetectMs).toBeUndefined();
+    expect(amp).toMatchObject({ outcome: "detected", nodeId: expect.any(String), timeToDetectMs: 0 });
+    expect(amp.suggestion).toBeUndefined();
+    expect(amp.note).toMatch(/was flagged by the live health rules' request-volume check \(B38\)/);
   });
 
-  it("the same flood IS flagged once the suggested rule (a request-volume anomaly, reusing the engine's own EWMA method) is applied", () => {
-    const r = run(shopFindings());
-    const amp = byKind(r, "read-amplification")!;
-    expect(amp.note).toMatch(/candidate request-volume check would have flagged it/);
-  });
-
-  it("this is reported honestly: the live health rules really do not change, proven directly against the real engine", () => {
-    // reproduce the exact scenario by hand, outside detect.ts, to prove the "missed" claim is not just asserted
+  it("this is reported honestly: proven directly against the real engine, not just asserted", () => {
+    // reproduce the exact scenario by hand, outside detect.ts, to prove the "detected" claim is not just asserted
     const graph = shopGraph();
     const spec = buildRange({ sha: SHA, graph }, shopFindings());
     const route = spec.endpoints.find((e) => e.method === "GET" && e.path === "/api/orders")!;
@@ -39,7 +33,7 @@ describe("the acceptance case: a stealthy step is missed by the real engine, and
     const now = NOW + endedAt + 5 * 60_000;
     const signals = rangeSignals(spec, { events, workflows: [] }, { baseTs: NOW, now });
     const after = applyHealth(graph, signals, now);
-    expect(after.nodes.find((n) => n.id === route.ownerId)!.state).not.toMatch(/failing|degraded/);
+    expect(after.nodes.find((n) => n.id === route.ownerId)!.state).toMatch(/failing|degraded/);
   });
 });
 
@@ -48,7 +42,8 @@ describe("coverage over the weaknesses the other agents already found reachable"
     const r = run(shopFindings());
     const kinds = new Set(r.coverage.map((c) => c.kind));
     expect(kinds).toEqual(new Set(["sql-injection", "ssrf", "no-auth", "pipeline-injection", "read-amplification"]));
-    expect(r.summary).toEqual({ tried: r.coverage.length, detected: 0, missed: r.coverage.length });
+    // read-amplification is now detected by the real engine's own request-volume check (B38); everything else modelled here still is not
+    expect(r.summary).toEqual({ tried: r.coverage.length, detected: 1, missed: r.coverage.length - 1 });
     expect(r.coverage.every((c) => c.outcome !== "not-tried")).toBe(true);
   });
   it("every missed row names a concrete signal to add, never a vague 'add monitoring'", () => {
@@ -139,12 +134,12 @@ describe("detection-gap findings", () => {
     expect(sqli.severity).toBe(original.severity);
     for (const f of r.findings) expect(FindingSchema.safeParse(f).success, f.title).toBe(true);
   });
-  it("the general read-amplification finding gets a reasonable default severity and a synthetic, non-repo path", () => {
-    const r = run(shopFindings());
-    const amp = r.findings.find((f) => f.title.startsWith("Not noticed: a flood"))!;
-    expect(amp.severity).toBe("medium");
-    expect(amp.path.startsWith("(")).toBe(true);
-  });
+  // Dropped (B38): this used to prove the synthetic, non-repo path for a missed check with no backing scanner
+  // finding, using read-amplification as its only example. Read-amplification is now detected by the real engine,
+  // so this fixture produces no "missed, no findingId" row at all to exercise that branch honestly; the branch
+  // itself (`assessDetection`'s `original?.path ?? "(detection) ..."` fallback) is untouched and would still engage
+  // for a future check shaped the same way. Left undemonstrated rather than forced with a fixture that no longer
+  // reflects reality - see docs/BACKLOG.md.
   it("never carries a secret value, a request header, or source text: only labels, kinds and node ids", () => {
     const r = run(shopFindings());
     const json = JSON.stringify(r.findings);
