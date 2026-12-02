@@ -78,6 +78,18 @@ escalates to `failing` from volume alone.
 
 ## T1: Confirm replay already covers every real telemetry source, end to end
 
+Shipped as a test-and-document pass, exactly as this prompt allowed for: no production code changed.
+`src/lib/health/replay-multisource.test.ts` reconstructs a real, mixed-vendor incident — a bad Vercel deploy
+(`DeploySignal`, not a `RuntimeBucket` at all: a different signal kind entirely, handled by `envHealth()`, not
+`runtimeHealth()`) that then shows up as Sentry error counts, then OTel error rate, as the failure spreads
+downstream through three real nodes. One correction to this prompt's own premise, caught while writing the test:
+Vercel's connector (`src/lib/connectors/vercel.ts`) never produces a `RuntimeBucket` — it reports deploy state only
+— so "OTLP, Sentry and Vercel buckets" was not quite right; the real claim is that replay generalises over every
+signal KIND this app ingests, runtime buckets or deploy events, not just over bucket *sources*. `signalsAt()`,
+`sampleFrames()` and `findIncident()` reconstructed the correct patient-zero (the deploy), the correct propagation
+order across all three sources, a correct mid-incident partial snapshot, and did so deterministically on a second
+replay of the same window — confirming the claim rather than finding a gap to fix.
+
 ```
 `signalsAt()`/`sampleFrames()`/`ReplayBar` were built to generalise over whatever `RuntimeBucket[]` is stored,
 regardless of source. Write the test that was never written: ingest real-shaped OTLP, Sentry and Vercel buckets for
