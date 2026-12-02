@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
+import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
@@ -53,6 +54,9 @@ export function ddl(schema: string): string[] {
        repo text NOT NULL, run_id text NOT NULL, ts bigint NOT NULL, kind text NOT NULL, roe_hash text NOT NULL,
        not_before bigint NOT NULL, not_after bigint NOT NULL, approved_by text, approved_at bigint, head text NOT NULL, audit jsonb NOT NULL,
        PRIMARY KEY (repo, run_id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.agent_tokens (
+       repo text NOT NULL, id text NOT NULL, hash text NOT NULL, label text, created_by text NOT NULL, created_at bigint NOT NULL, revoked_at bigint,
+       PRIMARY KEY (repo, id))`,
   ];
 }
 
@@ -282,6 +286,23 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
         ...(x.approved_by ? { approvedBy: String(x.approved_by) } : {}), ...(x.approved_at ? { approvedAt: Number(x.approved_at) } : {}),
         head: String(x.head),
       }));
+    },
+    async listAgentTokens(repo) {
+      await init();
+      const r = await sql(`SELECT id, hash, label, created_by, created_at, revoked_at FROM ${t("agent_tokens")} WHERE repo = $1 ORDER BY created_at`, [k(repo)]);
+      return r.map((x): AgentToken => ({
+        id: String(x.id), hash: String(x.hash), createdBy: String(x.created_by), createdAt: Number(x.created_at),
+        ...(x.label ? { label: String(x.label) } : {}), ...(x.revoked_at ? { revokedAt: Number(x.revoked_at) } : {}),
+      }));
+    },
+    async addAgentToken(repo, t2) {
+      await init();
+      await sql(`INSERT INTO ${t("agent_tokens")} (repo, id, hash, label, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6)`, [k(repo), t2.id, t2.hash, t2.label ?? null, t2.createdBy, t2.createdAt]);
+    },
+    async revokeAgentToken(repo, id, at) {
+      await init();
+      const r = await sql(`UPDATE ${t("agent_tokens")} SET revoked_at = $3 WHERE repo = $1 AND id = $2 AND revoked_at IS NULL RETURNING id`, [k(repo), id, at]);
+      return r.length > 0;
     },
   };
 }

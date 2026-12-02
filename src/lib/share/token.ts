@@ -10,7 +10,8 @@ export interface Share {
   revokedAt?: number;
 }
 
-const SECRET = /^[A-Za-z0-9_-]{32}$/;
+/** The bearer-secret format every token in this app that follows this shape uses (also matched against in `src/lib/security/agentToken.ts`). */
+export const SECRET = /^[A-Za-z0-9_-]{32}$/;
 
 export const newSecret = () => randomBytes(24).toString("base64url"); // 24 bytes = 192 bits = 32 chars
 export const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");

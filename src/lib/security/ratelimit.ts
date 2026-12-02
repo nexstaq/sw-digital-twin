@@ -56,6 +56,7 @@ export const LIMITS = {
   ciPlan: { name: "ciPlan", max: 6, windowMs: 60_000 },
   ciReport: { name: "ciReport", max: 6, windowMs: 60_000 },
   write: { name: "write", max: 30, windowMs: 60_000 },
+  agentWebhook: { name: "agentWebhook", max: 6, windowMs: 60_000 },
 } satisfies Record<string, Limit>;
 
 export function resetRateLimits() { buckets.clear(); }

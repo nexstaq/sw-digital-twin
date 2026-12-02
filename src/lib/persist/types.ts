@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { TriageEvent } from "@/lib/security/activity";
+import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { StoredRun } from "@/lib/sim/audit";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
@@ -64,6 +65,11 @@ export interface Persist {
   getRun(repo: string, runId: string): Promise<StoredRun | null>;
   /** metadata only (never the full audit log) for every run in [sinceTs, untilTs], oldest first */
   listRuns(repo: string, sinceTs: number, untilTs: number): Promise<Omit<StoredRun, "audit">[]>;
+  /** Z5: tokens an agent platform's own tooling can use to trigger a scan directly, without a GitHub webhook; only hashes are stored */
+  listAgentTokens(repo: string): Promise<AgentToken[]>;
+  addAgentToken(repo: string, token: AgentToken): Promise<void>;
+  /** false when there is no such live token */
+  revokeAgentToken(repo: string, id: string, at: number): Promise<boolean>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

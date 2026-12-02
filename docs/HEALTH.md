@@ -85,6 +85,16 @@ same `.pulse-ring` CSS class `StatusRing` already uses, including the same `pref
 a plain static ring without losing the information. Needs push access (the live feed it is built from is maintainer-only, like
 the rest of the Triage data): an anonymous or lower-access viewer sees the ordinary map with no overlay, not an error.
 
+### A direct webhook for agent platforms that skip GitHub (Z5)
+For a local agent run or a platform with no GitHub PR of its own: a maintainer mints a revocable token on the Triage page
+(`AgentTokenPanel`, `/api/agent-tokens`), then the agent's own tooling `POST`s to `/api/webhooks/agent?repo=` with that token
+as a bearer credential and a body of `sha`/`agent`/`files.added|removed|modified`. Downstream it is the exact same
+`runIncrementalScan()` Y1's own GitHub webhook calls, persisted exactly like a push - there is no speculative "PR" concept
+here, since the change already happened for real against the named repo. A wrong token, a missing one and a revoked one all
+get the identical 401, same no-probing discipline as every other secret-bearing endpoint in this app; the secret is shown
+once at creation and never logged or echoed back. The live feed labels an entry this way reported "directly, not via
+GitHub", via `TriageEvent.source`.
+
 ### GitHub App (private repos, sign-in, checks and PR comments)
 Register at https://github.com/settings/apps/new (or paste the manifest below at `https://github.com/settings/apps/new?` via the manifest flow).
 Everything is read-only **except** `checks` and `pull_requests`, which Y2 (above) needs to post a check run and a PR comment — an

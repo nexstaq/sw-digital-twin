@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Bot, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldAlert, ShieldCheck, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Crosshair, GitPullRequest, GitCommitHorizontal, Loader2, ListOrdered, LockKeyhole, ShieldAlert, ShieldCheck, Webhook, WifiOff } from "lucide-react";
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
 import type { AgentMatch } from "@/lib/github/agent";
@@ -15,6 +15,7 @@ import { useTwin } from "@/lib/store";
 import { AgentAllowlist } from "./AgentAllowlist";
 import { Canvas } from "./Canvas";
 import { FindingPanel } from "./FindingPanel";
+import { AgentTokenPanel } from "./AgentTokenPanel";
 import { SecurityGate } from "./SecurityGate";
 import { GradeRing, SeverityBadge } from "./securityUi";
 import { useSecurity } from "./useSecurity";
@@ -101,13 +102,13 @@ function GateNotice({ e, override, onOverride, overriding }: { e: TriageEvent; o
 /** One line of the live feed: what happened, when, and (only when the finding is still in the loaded set) a way in. */
 function FeedEntry({ e, onOpen, canOpen, override, onOverride, overriding }: { e: TriageEvent; onOpen: (id: string) => void; canOpen: (id: string) => boolean; override: GateOverride | undefined; onOverride: () => void; overriding: boolean }) {
   const clickable = e.newIds.some(canOpen);
-  const Icon = e.kind === "pull_request" ? GitPullRequest : GitCommitHorizontal;
+  const Icon = e.source === "agent-webhook" ? Webhook : e.kind === "pull_request" ? GitPullRequest : GitCommitHorizontal;
   const body = (
     <>
       <Icon size={12} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="flex items-start justify-between gap-1.5"><span className="block text-ink">{e.headline}{e.kind === "pull_request" && e.prNumber ? ` (PR #${e.prNumber})` : ""}</span>{e.agent && <AgentTag agent={e.agent} />}</span>
-        <span className="block text-[10px] text-ink-faint">{timeAgo(e.ts)}</span>
+        <span className="block text-[10px] text-ink-faint">{timeAgo(e.ts)}{e.source === "agent-webhook" ? " · reported directly, not via GitHub" : ""}</span>
         <GateNotice e={e} override={override} onOverride={onOverride} overriding={overriding} />
       </span>
     </>
@@ -209,6 +210,7 @@ function Ready({ graph, set, repo, reload }: { graph: TwinGraph; set: FindingSet
         )}
         <AgentAllowlist repo={repo} />
         <SecurityGate repo={repo} />
+        <AgentTokenPanel repo={repo} />
       </div>
       {open && set && <FindingPanel finding={open} repo={repo} sha={set.sha} onClose={() => setOpen(null)} onLocate={() => locate(open)} />}
     </div>

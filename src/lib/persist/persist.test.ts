@@ -126,6 +126,26 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(after[0].revokedAt).toBe(99);
     expect(after[1].revokedAt).toBeUndefined();
   });
+  it("stores agent tokens, revokes each once, and keeps repos and shares apart (Z5)", async () => {
+    const p = make();
+    const t = { id: "abc", hash: "f".repeat(64), createdBy: "nexstaq", createdAt: 1 };
+    await p.addAgentToken("acme/shop", t);
+    await p.addAgentToken("acme/shop", { ...t, id: "def", label: "CI runner" });
+    expect((await p.listAgentTokens("acme/shop")).map((x) => x.id)).toEqual(["abc", "def"]);
+    expect((await p.listAgentTokens("acme/shop"))[1].label).toBe("CI runner");
+    expect(await p.listAgentTokens("other/repo")).toEqual([]);
+    expect(await p.revokeAgentToken("Acme/Shop", "abc", 99)).toBe(true);
+    expect(await p.revokeAgentToken("acme/shop", "abc", 100)).toBe(false); // already revoked
+    expect(await p.revokeAgentToken("acme/shop", "nope", 100)).toBe(false);
+    expect(await p.revokeAgentToken("other/repo", "def", 100)).toBe(false);
+    const after = await p.listAgentTokens("acme/shop");
+    expect(after[0].revokedAt).toBe(99);
+    expect(after[1].revokedAt).toBeUndefined();
+    // a share token and an agent token with the same id never collide
+    await p.addShare("acme/shop", { id: "abc", hash: "e".repeat(64), createdBy: "nexstaq", createdAt: 1 });
+    expect(await p.revokeShare("acme/shop", "abc", 200)).toBe(true);
+    expect((await p.listAgentTokens("acme/shop"))[0].revokedAt).toBe(99); // unaffected by the share's own revoke
+  });
   it("stores and filters buckets per repo (case-insensitive)", async () => {
     const p = make();
     await p.putBuckets("Acme/Shop", [b(), b({ ts: NOW - 5000 })]);

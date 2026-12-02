@@ -294,6 +294,18 @@ view in this app.
 
 ## Z5: A direct webhook for agent platforms that do not go through GitHub (optional)
 
+Shipped: `src/lib/security/agentToken.ts` (`AgentToken`, `matchAgentToken`, `newAgentTokenId`), reusing `share/token.ts`'s
+`newSecret`/`hashSecret`/`SECRET` format rather than inventing a second bearer-secret scheme - but a distinct stored
+type from a read-only share, so revoking one can never touch the other (`Persist.listAgentTokens`/`addAgentToken`/
+`revokeAgentToken`, all three adapters). `/api/agent-tokens` (GET/POST/DELETE, push access, same shape as `/api/shares`)
+issues and revokes tokens; the `AgentTokenPanel` on the Triage page is where a maintainer does this. `/api/webhooks/agent`
+is the endpoint itself: `repo` on the query string, the token checked (same order as X9's `ci-plan`: auth before the
+body is even parsed) before `sha`/`agent`/`files` are validated, then the exact same `runIncrementalScan()` Y1's
+GitHub webhook uses, persisted like a push (there is no speculative "PR" concept here - the change already happened
+for real). `TriageEvent` gained an optional `source: "agent-webhook"` so the live feed can label where an entry came
+from without disturbing `kind`'s existing push/pull_request semantics or Z1's gate logic, neither of which apply to
+a direct report that by definition cannot open a PR.
+
 ```
 For an agent tool or local workflow that never opens a GitHub PR (a local agent run, a non-GitHub-integrated
 platform), a narrow, authenticated webhook a maintainer's own tooling can POST a diff to directly: "this ran against

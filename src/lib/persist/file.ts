@@ -4,6 +4,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
+import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
@@ -28,6 +29,7 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
     await rename(tmp, file); // readers never see a half-written file
   };
   const sharesFile = (repo: string) => path.join(/*turbopackIgnore: true*/ dir(repo), "shares.json");
+  const agentTokensFile = (repo: string) => path.join(/*turbopackIgnore: true*/ dir(repo), "agent-tokens.json");
   return {
     async getAccess(repo) { return readJson<AccessSettings>(path.join(/*turbopackIgnore: true*/ dir(repo), "access.json"), {}); },
     async putAccess(repo, a) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "access.json"), a); },
@@ -113,6 +115,16 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
         if (r && r.ts >= since && r.ts <= until) metas.push({ runId: r.runId, repo: r.repo, ts: r.ts, kind: r.kind, roeHash: r.roeHash, window: r.window, approvedBy: r.approvedBy, approvedAt: r.approvedAt, head: r.head });
       }
       return metas.sort((a, b) => a.ts - b.ts);
+    },
+    async listAgentTokens(repo) { return readJson<AgentToken[]>(agentTokensFile(repo), []); },
+    async addAgentToken(repo, t) { await writeJson(agentTokensFile(repo), [...(await readJson<AgentToken[]>(agentTokensFile(repo), [])), t]); },
+    async revokeAgentToken(repo, id, at) {
+      const all = await readJson<AgentToken[]>(agentTokensFile(repo), []);
+      const t = all.find((x) => x.id === id && !x.revokedAt);
+      if (!t) return false;
+      t.revokedAt = at;
+      await writeJson(agentTokensFile(repo), all);
+      return true;
     },
   };
 }

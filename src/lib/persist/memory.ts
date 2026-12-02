@@ -2,6 +2,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
+import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { Share } from "@/lib/share/token";
@@ -36,6 +37,7 @@ export function memoryPersist(): Persist {
   const maps = new Map<string, Record<string, string>>();
   const ovr = new Map<string, Overrides>();
   const shares = new Map<string, Share[]>();
+  const agentTokens = new Map<string, AgentToken[]>();
   const found = new Map<string, FindingSet>();
   const doms = new Map<string, DomainEntry[]>();
   const agents = new Map<string, string[]>();
@@ -92,6 +94,14 @@ export function memoryPersist(): Persist {
         .filter((r) => r.ts >= since && r.ts <= until)
         .sort((a, b) => a.ts - b.ts)
         .map((r) => structuredClone({ runId: r.runId, repo: r.repo, ts: r.ts, kind: r.kind, roeHash: r.roeHash, window: r.window, approvedBy: r.approvedBy, approvedAt: r.approvedAt, head: r.head }));
+    },
+    async listAgentTokens(repo) { return structuredClone(agentTokens.get(k(repo)) ?? []); },
+    async addAgentToken(repo, t) { agentTokens.set(k(repo), [...(agentTokens.get(k(repo)) ?? []), structuredClone(t)]); },
+    async revokeAgentToken(repo, id, at) {
+      const t = agentTokens.get(k(repo))?.find((x) => x.id === id && !x.revokedAt);
+      if (!t) return false;
+      t.revokedAt = at;
+      return true;
     },
   };
 }

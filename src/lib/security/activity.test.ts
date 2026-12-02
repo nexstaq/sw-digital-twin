@@ -48,6 +48,10 @@ describe("buildTriageEvent", () => {
     const e = buildTriageEvent({ kind: "pull_request", gate: { blocked: true, reason: "REASON-CANARY" } }, result(), 1000);
     expect(e.gate).toEqual({ blocked: true, reason: "REASON-CANARY" });
   });
+  it("carries its source only when set, so the feed can label a direct agent-token submission (Z5)", () => {
+    expect(buildTriageEvent({ kind: "push" }, result(), 1000).source).toBeUndefined();
+    expect(buildTriageEvent({ kind: "push", source: "agent-webhook" }, result(), 1000).source).toBe("agent-webhook");
+  });
 });
 
 describe("appendEvent", () => {

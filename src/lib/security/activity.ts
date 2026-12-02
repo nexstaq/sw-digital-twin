@@ -30,6 +30,8 @@ export interface TriageEvent {
    * cross-referenced against a finding id.
    */
   gate?: { blocked: boolean; reason: string };
+  /** Z5: set only for a direct agent-token submission (never a GitHub webhook), so the feed can label where it came from */
+  source?: "agent-webhook";
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -42,12 +44,13 @@ function headlineFor(result: IncrementalResult): string {
 }
 
 /** Builds the feed entry for one incremental scan. Pure: the caller decides when and whether to persist it. */
-export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null; gate?: GateVerdict | null }, result: IncrementalResult, now = Date.now()): TriageEvent {
+export function buildTriageEvent(ctx: { kind: "push" | "pull_request"; prNumber?: number; agent?: AgentMatch | null; gate?: GateVerdict | null; source?: "agent-webhook" }, result: IncrementalResult, now = Date.now()): TriageEvent {
   return {
     id: `${result.sha}:${ctx.kind}:${now}`, ts: now, kind: ctx.kind, sha: result.sha, prNumber: ctx.prNumber,
     headline: headlineFor(result), newIds: result.newOrChanged.map((f) => f.id), fixedIds: result.fixed, affectedNodes: result.affectedNodes,
     ...(ctx.agent ? { agent: ctx.agent } : {}),
     ...(ctx.gate?.blocked ? { gate: { blocked: true, reason: ctx.gate.reason ?? "" } } : {}),
+    ...(ctx.source ? { source: ctx.source } : {}),
   };
 }
 
