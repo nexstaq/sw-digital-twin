@@ -94,6 +94,7 @@ test("the status card embed: frameable, honest about private repos, and the only
   await mapRepo(page, "acme/shop");
   await mapRepo(page, "acme/vault");
   await page.getByRole("button", { name: "Share" }).click();
+  await page.getByLabel("Link label").fill("status card");
   await page.getByRole("button", { name: "New link" }).click();
   const link = (await page.locator("button", { hasText: /\/s\/acme\/vault\// }).innerText()).trim();
   const secret = link.split("/").pop()!;
@@ -133,7 +134,7 @@ test("the status card embed: frameable, honest about private repos, and the only
   } finally { site.close(); }
 
   // revoked: the card stops showing the map
-  await page.getByRole("button", { name: /Revoke/ }).first().click();
+  await page.getByRole("button", { name: /Revoke status card/ }).click(); // by its own label: earlier specs leave other live links on this repo
   await expect(async () => expect(await (await get(`/embed/acme/vault?t=${secret}`)).text()).toContain("Unavailable")).toPass();
   await stranger.close();
 });

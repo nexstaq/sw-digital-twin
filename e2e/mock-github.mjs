@@ -75,7 +75,9 @@ function fixtureSite(host, path, scheme, method, headers) {
 }
 const FIX_CERT = { "shop.test": { authorized: true, protocol: "TLSv1.2", daysLeft: 9, keyBits: 2048, ec: false, issuer: "Fixture CA", subject: "shop.test" }, "clean.test": { authorized: true, protocol: "TLSv1.3", daysLeft: 80, keyBits: 256, ec: true } };
 
-const REPOS = { "acme/shop": { private: false }, "acme/vault": { private: true } };
+// acme/fresh is public and exists for specs that need a repo nothing else has touched (no scan, no events). It is not in the
+// installation's repository list, so it does not change what any other spec sees in the picker or the org board.
+const REPOS = { "acme/shop": { private: false }, "acme/vault": { private: true }, "acme/fresh": { private: false, unlisted: true } };
 const authed = (req) => req.headers.authorization === `Bearer ${TOKEN}`;
 const visible = (name, req) => REPOS[name] && (!REPOS[name].private || authed(req));
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -117,7 +119,7 @@ createServer((req, res) => {
     return m[1] === "acme" ? json(res, 200, { role: "admin", state: "active" }) : json(res, 404, { message: "Not Found" });
   }
   if (p === "/user/installations/1/repositories") {
-    return json(res, 200, { repositories: Object.entries(REPOS).map(([full_name, r]) => ({ full_name, private: r.private, description: "Fixture repo", language: "TypeScript", pushed_at: ago(2), permissions: { push: true } })) });
+    return json(res, 200, { repositories: Object.entries(REPOS).filter(([, r]) => !r.unlisted).map(([full_name, r]) => ({ full_name, private: r.private, description: "Fixture repo", language: "TypeScript", pushed_at: ago(2), permissions: { push: true } })) });
   }
   if ((m = /^\/repos\/(acme\/[\w-]+)$/.exec(p))) {
     if (!visible(m[1], req)) return json(res, 404, { message: "Not Found" });

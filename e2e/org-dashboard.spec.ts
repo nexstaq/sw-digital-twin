@@ -28,7 +28,7 @@ test("a link to it is on the repo picker, grouped by owner", async ({ page }) =>
 
 test("signed out: asked to sign in, never shown repo data", async ({ page }) => {
   await page.goto("/org?org=acme");
-  await expect(page.getByRole("link", { name: /Sign in with GitHub/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Sign in with GitHub/ }).first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Connected repositories" })).toHaveCount(0);
 });
 

@@ -2,13 +2,13 @@ import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { mapRepo, signIn } from "./helpers";
 
-/** Maps acme/shop and gives it a baseline security scan: runIncrementalScan needs both to do anything at all. */
+/** Maps acme/fresh (a repo no other spec touches: earlier files leave agent activity on acme/shop that this file must not see) and gives it a baseline security scan: runIncrementalScan needs both to do anything at all. */
 async function mapAndScan(page: Page) {
-  await mapRepo(page, "acme/shop");
-  await page.goto("/security?repo=acme/shop");
+  await mapRepo(page, "acme/fresh");
+  await page.goto("/security?repo=acme/fresh");
   await page.getByLabel("Security posture").getByRole("button", { name: /Run security scan|Scan again/ }).click();
   await expect(page.getByLabel("Security posture").getByRole("button", { name: "Scan again" })).toBeEnabled({ timeout: 30_000 });
-  await page.goto("/scan?repo=acme/shop");
+  await page.goto("/scan?repo=acme/fresh");
   // canEdit resolves asynchronously (a fetch), and only then does the live-activity SSE subscription open; give it
   // a moment before anyone pokes it, since there is no visible status text for this overlay to wait on instead
   await page.waitForTimeout(2000);
@@ -22,7 +22,7 @@ function postPush(request: APIRequestContext, modified: string[]) {
   const sha = (++pushCount).toString(16).padStart(40, "0");
   const body = JSON.stringify({
     ref: "refs/heads/main", after: sha,
-    repository: { full_name: "acme/shop", default_branch: "main" },
+    repository: { full_name: "acme/fresh", default_branch: "main" },
     commits: [{ added: [], removed: [], modified }],
   });
   return request.post("/api/webhooks/github", { headers: { "content-type": "application/json", "x-github-event": "push", "x-hub-signature-256": sign(body) }, data: body });
@@ -57,6 +57,6 @@ test("the marker still carries the same information under reduced motion, as a s
 });
 
 test("without push access, the map shows no overlay at all: the live feed it is built from needs push access", async ({ page }) => {
-  await mapRepo(page, "acme/shop"); // anonymous: no sign-in
+  await mapRepo(page, "acme/fresh"); // anonymous: no sign-in
   await expect(activityBadge(page)).toHaveCount(0);
 });

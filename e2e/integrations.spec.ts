@@ -192,18 +192,18 @@ test.describe("other sources: GitHub alerts, imported reports, live testing from
     const big = await page.request.post(`/api/security/import?repo=acme/vault`, { data: "x".repeat(5_100_000), headers: { "content-type": "application/json" } });
     expect(big.status()).toBe(413);
 
-    // acme/shop has never had a security scan in this run
-    const person = await page.request.post(`/api/security/import?repo=acme/shop`, { data: nuclei(1), headers: { "content-type": "application/json" } });
+    // acme/fresh is a repo no other spec touches (acme/shop is scanned by earlier files), so it has truly never had a scan
+    const person = await page.request.post(`/api/security/import?repo=acme/fresh`, { data: nuclei(1), headers: { "content-type": "application/json" } });
     expect(person.status()).toBe(409);
     expect(((await person.json()) as { error: string }).error).toMatch(/Run a security scan first/);
 
-    const ci = await importWith(request, await token(request, { repo: "acme/shop", aud: APP }), nuclei(1), "acme/shop");
+    const ci = await importWith(request, await token(request, { repo: "acme/fresh", aud: APP }), nuclei(1), "acme/fresh");
     expect(ci.status()).toBe(200);
-    const { set } = await (await page.request.get("/api/security/findings?repo=acme/shop")).json();
+    const { set } = await (await page.request.get("/api/security/findings?repo=acme/fresh")).json();
     expect(set.sha).toMatch(/^[0-9a-f]{40}$/); // taken from the token's commit claim
     expect(set.findings.filter((f: { detail: { source?: string } }) => f.detail.source === "sarif:nuclei")).toHaveLength(1);
     expect(set.sources["sarif:nuclei"]).toMatchObject({ via: "ci", label: "Nuclei" });
-    await page.request.delete(`/api/security/import?repo=acme/shop&source=sarif:nuclei`); // leave it as we found it
+    await page.request.delete(`/api/security/import?repo=acme/fresh&source=sarif:nuclei`); // leave it as we found it
   });
 
   test("the CI workflow for live testing is offered with its safety steps, and the YAML says what it will and will not do", async ({ page }) => {
