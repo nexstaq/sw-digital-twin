@@ -61,6 +61,9 @@ In the map's left panel, **Replay a session** lists them (maintainers only, the 
 
 Limit: the analysed "uncommitted blocks and links" view (ghosts) is not recorded, so a replay shows new blocks as dashed drafts only.
 
+## Session impact
+Under the change list, a **Session impact** card answers "what did this build do to my system": blocks touched, how many are new, new links with their security rating, a one-line headline, and **Copy** (a Markdown summary for a pull request: names and counts only, no paths). Live it covers the last 30 minutes of agent work; in a replay it reads **Impact so far** and grows as you scrub. It is computed from the same change feed and link ratings as the map (`src/lib/impact/impact.ts`), so the three can never disagree. Each link line flies to its block.
+
 ## Making it real-time when deployed
 Locally it already is: hook -> `POST /api/live/events` -> in-memory log -> SSE `/api/live/stream` -> map, a second or two end to end. A deployed app runs on many server instances, and each has its own memory, so an event posted to one is invisible to a viewer connected to another. To make the deployed version real-time:
 1. Put the event log behind one shared store (Redis/Upstash, or a Postgres table) instead of the per-instance `Map` in `store.ts`; `pushLive` and `liveEvents` are the only two functions to swap.

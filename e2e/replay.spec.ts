@@ -40,8 +40,14 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
   await expect(page.getByText(/edited .*orders/)).toHaveCount(0);
   await slider.fill(await slider.getAttribute("max") as string);
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible(); // the same change feed the live view uses, now fed by the recording
+  // the impact card summarises the session up to the scrubber: it appears with the edit and is gone again at the start
+  const impact = page.getByRole("region", { name: "Session impact" });
+  await expect(impact).toContainText("Impact so far");
+  await expect(impact).toContainText("blocks touched");
+  await expect(impact).toContainText(/2 writes in 1 file/);
   await slider.fill(await slider.getAttribute("min") as string);
   await expect(page.getByText(/edited .*orders/)).toHaveCount(0); // and it goes away again when scrubbed back
+  await expect(impact).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to live" }).click();
   await expect(page.getByRole("group", { name: "Session replay" })).toHaveCount(0);

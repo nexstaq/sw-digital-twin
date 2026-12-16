@@ -17,6 +17,8 @@ import { useConnectors, useMappings } from "./useConnectors";
 import { useHealthView } from "./useHealthView";
 import { useLiveActivity } from "./useLiveActivity";
 import { useLiveAgents, type Replay } from "./useLiveAgents";
+import { SessionImpactCard } from "../impact/SessionImpactCard";
+import { sessionImpact } from "@/lib/impact/impact";
 import { SessionReplay } from "./SessionReplay";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { ChangeFeed } from "./ChangeFeed";
@@ -73,6 +75,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   // L3: how secure each connection is, on the map as shown (so a link an agent just added is rated the moment it appears)
   const { set: findingSet } = useFindings(canEdit && !running, repo);
   const edgeRisks = useMemo(() => scoreEdges(g, findingSet), [g, findingSet]);
+  const impact = useMemo(() => sessionImpact(liveAgents.events, g, edgeRisks), [liveAgents.events, g, edgeRisks]);
   // L2: fly to a block (opens every level above it, the same move the GO / NO-GO banner makes), by hand or in Follow mode
   const jump = useCallback((id: string) => {
     const t = jumpTarget(g, id);
@@ -113,6 +116,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
         {!running && canEdit && <SessionReplay repo={repo} replay={replay} onReplay={setReplay} />}
         {!running && canEdit && <ChangeFeed feed={liveAgents.feed} onJump={jump} follow={follow} onFollow={setFollow} risks={edgeRisks} />}
+        {!running && canEdit && <SessionImpactCard impact={impact} onJump={jump} replaying={replay !== null} />}
         {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>
