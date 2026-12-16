@@ -1,6 +1,7 @@
 "use client";
 
 import { Bot, Radio } from "lucide-react";
+import { agentColor } from "@/lib/provenance/provenance";
 import type { AgentRow } from "@/lib/live/events";
 import type { GhostStatus } from "./useLiveAgents";
 
@@ -19,8 +20,8 @@ export function LiveAgentsPanel({ roster, connected, ghost }: { roster: AgentRow
           {roster.slice(0, 8).map((a) => (
             <li key={a.key} className="flex items-center gap-1.5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[a.state]}`} aria-hidden />
-              <Bot size={11} className="shrink-0 text-ink-dim" aria-hidden />
-              <span className="shrink-0 font-medium text-ink">{a.name}</span>
+              <Bot size={11} className="shrink-0" style={{ color: agentColor(a.name) }} aria-hidden />
+              <span className="shrink-0 font-medium" style={{ color: agentColor(a.name) }}>{a.name}</span>
               <span className="shrink-0 text-ink-faint">{LABEL[a.state]}</span>
               {a.lastPath && <span className="min-w-0 truncate font-mono text-ink-dim" title={a.lastPath}>{a.lastTool} {a.lastPath}</span>}
             </li>

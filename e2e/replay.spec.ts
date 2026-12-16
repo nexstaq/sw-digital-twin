@@ -40,6 +40,10 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
   await expect(page.getByText(/edited .*orders/)).toHaveCount(0);
   await slider.fill(await slider.getAttribute("max") as string);
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible(); // the same change feed the live view uses, now fed by the recording
+  // the live-operations ticker and the per-agent chips on the block are fed by the same recording
+  await expect(page.getByText("Live operations")).toBeVisible();
+  await expect(page.getByText(/edited .*orders/).first()).toBeVisible();
+  await expect(page.getByTitle(/main wrote 2 times here/).first()).toBeVisible();
   // the impact card summarises the session up to the scrubber: it appears with the edit and is gone again at the start
   const impact = page.getByRole("region", { name: "Session impact" });
   await expect(impact).toContainText("Impact so far");

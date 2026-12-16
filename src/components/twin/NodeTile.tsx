@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import type { NodeKind, TwinNode } from "@/lib/graph/types";
 import type { NodeChange } from "@/lib/live/changes";
+import type { AgentShare } from "@/lib/provenance/provenance";
+import { AgentChips } from "../provenance/AgentChips";
 import type { OverlayMark } from "@/lib/security/overlay";
 import { Sparkline, StatusRing, STATUS, useStatusLabel } from "./status";
 
@@ -81,10 +83,12 @@ interface ViewProps {
   activity?: OverlayMark;
   /** what changed at or below this block (L2) */
   change?: NodeChange;
+  /** which agents wrote to this block (or inside it) */
+  agents?: AgentShare[];
 }
 
 /** Pure presentational tile, usable outside React Flow. */
-export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, change }: ViewProps) {
+export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, change, agents }: ViewProps) {
   const s = STATUS[node.state];
   const statusLabel = useStatusLabel();
   const Icon = KIND_ICON[node.kind];
@@ -102,6 +106,7 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
     >
       {activity && <ActivityBadge mark={activity} />}
       <ChangeChips node={node} change={change} />
+      {agents && agents.length > 0 && <div className="mt-1.5"><AgentChips agents={agents} /></div>}
       <div className="flex items-start gap-2.5">
         <StatusRing status={node.state} label={statusLabel(node.state)} />
         <div className="min-w-0 flex-1">
@@ -130,13 +135,13 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
   );
 }
 
-export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; change?: NodeChange }, "tile">;
+export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; change?: NodeChange; agents?: AgentShare[] }, "tile">;
 
 export function TileNodeComponent({ data, selected }: NodeProps<TileNode>) {
   return (
     <div className="tile-in">
       <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
-      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} change={data.change} selected={selected} />
+      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} change={data.change} agents={data.agents} selected={selected} />
       <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
     </div>
   );
