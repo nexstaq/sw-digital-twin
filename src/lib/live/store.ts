@@ -23,7 +23,7 @@ export function pushLive(repo: string, input: LiveEventInput, now = Date.now()):
   return ev;
 }
 
-export const liveEvents = (repo: string, now = Date.now()): LiveEvent[] =>
-  (repos.get(repo.toLowerCase())?.events ?? []).filter((e) => e.ts >= now - LIVE_RETAIN_MS);
+export const liveEvents = (repo: string, now = Date.now(), afterSeq = 0): LiveEvent[] =>
+  (repos.get(repo.toLowerCase())?.events ?? []).filter((e) => e.ts >= now - LIVE_RETAIN_MS && e.seq > afterSeq);
 
 export const resetLive = () => repos.clear();

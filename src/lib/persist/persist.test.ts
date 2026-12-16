@@ -182,6 +182,21 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect((await p.getSnapshot("acme/shop", SHA))!.graph.nodes.length).toBe(fixtureGraph.nodes.length);
     expect(await p.getSnapshot("acme/shop", "c".repeat(40))).toBeNull();
   });
+  it("keeps a live agent log per repo: increasing seq, cleaned paths, only what is after a given seq, and only the last 30 minutes", async () => {
+    const p = make();
+    const repo = `acme/live-${Math.random().toString(36).slice(2, 8)}`;
+    const t = Date.now();
+    const a = await p.appendLive(repo, { session: "s", kind: "tool", tool: "Edit", op: "edit", path: "/abs/leak" }, t);
+    const b = await p.appendLive(repo.toUpperCase(), { session: "s", kind: "tool", tool: "Write", op: "write", path: "src/a.ts", label: "x" }, t + 1);
+    expect(b.seq).toBeGreaterThan(a.seq);
+    expect(a.path).toBeUndefined(); // an absolute path is never kept
+    const all = await p.listLive(repo, { now: t + 2 });
+    expect(all.map((e) => e.seq)).toEqual([a.seq, b.seq]);
+    expect(all[1]).toMatchObject({ path: "src/a.ts", label: "x", ts: t + 1 });
+    expect((await p.listLive(repo, { afterSeq: a.seq, now: t + 2 })).map((e) => e.seq)).toEqual([b.seq]);
+    expect(await p.listLive(repo, { now: t + 31 * 60_000 })).toEqual([]); // aged out of the 30-minute window
+    expect(await p.listLive("other/repo-nothing", { now: t })).toEqual([]);
+  });
   it("stores recorded sessions per repo: upserted by id, newest first, capped", async () => {
     const p = make();
     expect(await p.listRecordings("acme/shop")).toEqual([]);

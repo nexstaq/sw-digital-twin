@@ -2,12 +2,13 @@ import { authorizeRepo } from "@/lib/auth/viewer";
 import { nextPoke } from "@/lib/github/bus";
 import { parseRepo } from "@/lib/ingest/repo";
 import { ghostState, noteHead, warm } from "@/lib/live/refresh";
-import { liveEvents } from "@/lib/live/store";
+import { persist } from "@/lib/persist";
 import { LIMITS, rateLimit, tooManySse } from "@/lib/security/ratelimit";
 
 export const maxDuration = 300;
 
 const POLL_MS = 15_000;
+const SHARED_POLL_MS = 1_500; // another instance may have taken the event: the in-process wake-up cannot see it, so look often
 const SESSION_MS = 280_000;
 const MAX_STREAMS = 60;
 let open = 0;
@@ -39,7 +40,9 @@ export async function GET(req: Request) {
       const until = Date.now() + SESSION_MS;
       try {
         warm(repo);
-        const history = liveEvents(repo);
+        const store = persist();
+        const poll = store.sharedLive ? SHARED_POLL_MS : POLL_MS;
+        const history = await store.listLive(repo);
         let last = history.at(-1)?.seq ?? 0;
         send({ type: "history", events: history });
         let ghostVersion = -1;
@@ -54,12 +57,12 @@ export async function GET(req: Request) {
           const woke = new AbortController();
           const onAbort = () => woke.abort();
           abort.signal.addEventListener("abort", onAbort, { once: true });
-          await Promise.race([nextPoke(`live:${repo}`, woke.signal), sleep(POLL_MS, woke.signal)]);
+          await Promise.race([nextPoke(`live:${repo}`, woke.signal), sleep(poll, woke.signal)]);
           woke.abort();
           abort.signal.removeEventListener("abort", onAbort);
           if (abort.signal.aborted) break;
           void noteHead(repo); // a commit moves HEAD: the uncommitted markers should clear without waiting for the next write
-          const fresh = liveEvents(repo).filter((e) => e.seq > last);
+          const fresh = await store.listLive(repo, { afterSeq: last });
           const before = ghostVersion;
           sendGhost();
           if (fresh.length) { last = fresh.at(-1)!.seq; send({ type: "events", events: fresh }); } else if (ghostVersion === before) send({ type: "tick" });

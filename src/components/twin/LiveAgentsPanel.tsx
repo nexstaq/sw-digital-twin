@@ -2,6 +2,7 @@
 
 import { Bot, Radio } from "lucide-react";
 import { agentColor } from "@/lib/provenance/provenance";
+import { ConnectClaude } from "./ConnectClaude";
 import { groupRoster } from "@/lib/live/narrate";
 import type { AgentRow } from "@/lib/live/events";
 import type { GhostStatus } from "./useLiveAgents";
@@ -10,7 +11,7 @@ const DOT: Record<AgentRow["state"], string> = { working: "bg-accent", idle: "bg
 const LABEL: Record<AgentRow["state"], string> = { working: "working", idle: "idle", done: "finished" };
 
 /** L0: the agents working on this repo right now, from the local Claude Code hook. Empty until a hook has reported. */
-export function LiveAgentsPanel({ roster, connected, ghost }: { roster: AgentRow[]; connected: boolean; ghost: GhostStatus }) {
+export function LiveAgentsPanel({ roster, connected, ghost, repo }: { roster: AgentRow[]; connected: boolean; ghost: GhostStatus; repo: string }) {
   return (
     <div className="mt-2 border-t border-line pt-2" aria-live="polite">
       <div className="flex items-center gap-1.5 text-ink-dim"><Radio size={12} aria-hidden /> Live agents {!connected && <span className="text-ink-faint">(not connected)</span>}</div>
@@ -35,6 +36,7 @@ export function LiveAgentsPanel({ roster, connected, ghost }: { roster: AgentRow
       <div className="mt-1.5 text-ink-faint">
         {!ghost.enabled ? "New-block preview is off (set TWIN_LOCAL_REPO, see docs/LIVE.md)." : ghost.error ? `New-block preview failed: ${ghost.error}` : ghost.nodes + ghost.edges === 0 ? "No uncommitted blocks or links yet." : `${ghost.nodes} new block${ghost.nodes === 1 ? "" : "s"} and ${ghost.edges} new link${ghost.edges === 1 ? "" : "s"} in your working tree (dashed).`}
       </div>
+      <ConnectClaude repo={repo} />
     </div>
   );
 }

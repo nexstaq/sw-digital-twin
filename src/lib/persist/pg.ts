@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
+import { cleanPath, LIVE_RETAIN_MS, type LiveEvent } from "@/lib/live/events";
 import { MAX_RECORDINGS, type Recording } from "@/lib/live/recording";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
@@ -52,6 +53,9 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.triage_events (
        repo text NOT NULL, id text NOT NULL, ts bigint NOT NULL, data jsonb NOT NULL,
        PRIMARY KEY (repo, id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.live_events (
+       id bigserial PRIMARY KEY, repo text NOT NULL, ts bigint NOT NULL, data jsonb NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS live_events_repo_id ON ${s}.live_events (repo, id)`,
     `CREATE TABLE IF NOT EXISTS ${s}.recordings (
        repo text NOT NULL, id text NOT NULL, started_at bigint NOT NULL, data jsonb NOT NULL,
        PRIMARY KEY (repo, id))`,
@@ -73,6 +77,8 @@ const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(
  * bucket writes are additive upserts (errors/requests summed, p95 = max, newest `top` wins) and buckets older than
  * RETENTION_MS are dropped on write.
  */
+const LIVE_MAX = 500;
+
 export function pgPersist(sql: Sql, schema = "twin"): Persist {
   const t = (name: string) => `${schema}.${name}`;
   let ready: Promise<void> | undefined;
@@ -223,6 +229,22 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       const r = await sql(`SELECT sha, committed_at, created_at, graph FROM ${t("snapshots")} WHERE repo = $1 AND sha = $2`, [k(repo), sha]);
       const x = r[0];
       return x ? { sha: String(x.sha), ...(x.committed_at ? { committedAt: String(x.committed_at) } : {}), createdAt: Number(x.created_at), graph: x.graph as Snapshot["graph"] } : null;
+    },
+    sharedLive: true,
+    async appendLive(repo, input, now = Date.now()) {
+      await init();
+      const { path, ...rest } = input;
+      const body = { ...rest, path: cleanPath(path), ts: now };
+      const r = await sql(`INSERT INTO ${t("live_events")} (repo, ts, data) VALUES ($1, $2, $3::jsonb) RETURNING id`, [k(repo), now, JSON.stringify(body)]);
+      // a live log, not an audit trail: drop what is older than the window and anything past the newest LIVE_MAX
+      await sql(`DELETE FROM ${t("live_events")} WHERE repo = $1 AND (ts < $2 OR id NOT IN (SELECT id FROM ${t("live_events")} WHERE repo = $1 ORDER BY id DESC LIMIT $3))`, [k(repo), now - LIVE_RETAIN_MS, LIVE_MAX]);
+      return { ...body, seq: Number(r[0]!.id) } as LiveEvent;
+    },
+    async listLive(repo, opts) {
+      await init();
+      const now = opts?.now ?? Date.now();
+      const r = await sql(`SELECT id, data FROM ${t("live_events")} WHERE repo = $1 AND ts >= $2 AND id > $3 ORDER BY id DESC LIMIT $4`, [k(repo), now - LIVE_RETAIN_MS, opts?.afterSeq ?? 0, LIVE_MAX]);
+      return r.reverse().map((x) => ({ ...(x.data as Omit<LiveEvent, "seq">), seq: Number(x.id) }));
     },
     async putRecording(repo, rec) {
       await init();

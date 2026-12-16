@@ -64,12 +64,15 @@ Limit: the analysed "uncommitted blocks and links" view (ghosts) is not recorded
 ## Session impact
 Under the change list, a **Session impact** card answers "what did this build do to my system": blocks touched, how many are new, new links with their security rating, a one-line headline, and **Copy** (a Markdown summary for a pull request: names and counts only, no paths). Live it covers the last 30 minutes of agent work; in a replay it reads **Impact so far** and grows as you scrub. It is computed from the same change feed and link ratings as the map (`src/lib/impact/impact.ts`), so the three can never disagree. Each link line flies to its block.
 
-## Making it real-time when deployed
-Locally it already is: hook -> `POST /api/live/events` -> in-memory log -> SSE `/api/live/stream` -> map, a second or two end to end. A deployed app runs on many server instances, and each has its own memory, so an event posted to one is invisible to a viewer connected to another. To make the deployed version real-time:
-1. Put the event log behind one shared store (Redis/Upstash, or a Postgres table) instead of the per-instance `Map` in `store.ts`; `pushLive` and `liveEvents` are the only two functions to swap.
-2. Replace the in-process `poke()` on the bus with that store's pub/sub (or a short poll of "events after seq N"), so a stream on any instance wakes when any instance receives an event (docs/BACKLOG.md B2).
-3. Keep the hook as it is: it already talks to a URL with a bearer token, so pointing `~/.sw-twin-live.json` at the deployed URL is the only client change. Recordings already persist through the shared database.
-Ghosts (uncommitted blocks) are local-only by design: they need your working tree, which a deployed server cannot see.
+## Running it on a deployed app, for other repos
+**Shared live log (B2).** The live agent log is a method on the persistence layer (`appendLive` / `listLive`). With `DATABASE_URL` set it lives in a Postgres table (`live_events`, last 30 minutes, at most 500 per repo, trimmed on write), so every server instance sees every event, and the stream polls it every 1.5 s. Without a database it stays in one process's memory, which is right for local use. Recordings already use the same database. Uncommitted-block previews (ghosts) stay local-only by design: they read your working tree.
+
+**Connect a project (per repo).** Each project gets its own repo and token:
+1. In the map's left panel, **Connect a project's Claude Code** creates an agent token for that repo and shows the command. (Or create the token under Triage, Direct agent webhook.)
+2. In the project's folder, run `TWIN_TOKEN=... node /path/to/sw-digital-twin/scripts/sw-twin-connect.mjs --url https://your-app --repo owner/name --dir .`
+3. Restart Claude Code in that folder.
+
+It checks the token with the server first (no event is created), copies the hook to `~/.sw-twin/`, writes `.claude/sw-twin-live.json` (mode 600) and adds the hook to `.claude/settings.local.json` without disturbing your other settings, and makes sure git ignores both files. `--dry-run` shows what it would do; `--uninstall` removes only what it added. The hook reads its target in this order: environment, the project's `.claude/sw-twin-live.json`, then `~/.sw-twin-live.json`, so different projects can report to different repos and servers.
 
 ## Reading the map while agents work
 The map's blocks are coarse (all of `src/` is one block), so three layers say what is happening inside them:

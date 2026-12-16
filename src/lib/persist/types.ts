@@ -8,6 +8,7 @@ import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { StoredRun } from "@/lib/sim/audit";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
+import type { LiveEvent, LiveEventInput } from "@/lib/live/events";
 import type { Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
 
@@ -76,6 +77,13 @@ export interface Persist {
   getAlertWebhook(repo: string): Promise<AlertWebhook | null>;
   putAlertWebhook(repo: string, webhook: AlertWebhook | null): Promise<void>;
   /** Phase 4: recorded agent build sessions (paths and tool names only), newest first, capped at MAX_RECORDINGS. Upserts by session id. */
+  /**
+   * B2: the live agent log. Shared by every server instance when Postgres is configured (`sharedLive`), otherwise one process's memory.
+   * Keeps the last 30 minutes and at most 500 events per repo. `seq` only ever increases, so a viewer asks for "after the last one I saw".
+   */
+  readonly sharedLive: boolean;
+  appendLive(repo: string, input: LiveEventInput, now?: number): Promise<LiveEvent>;
+  listLive(repo: string, opts?: { afterSeq?: number; now?: number }): Promise<LiveEvent[]>;
   putRecording(repo: string, rec: Recording): Promise<void>;
   listRecordings(repo: string): Promise<Recording[]>;
 }

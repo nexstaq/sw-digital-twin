@@ -123,7 +123,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {progress?.stats && <div className="mt-2 font-mono text-ink-dim">{progress.stats.nodes} nodes · {progress.stats.edges} links · {progress.stats.files} files</div>}
         {!running && warnings.map((w) => <div key={w} className="mt-1.5 flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{w}</div>)}
         {!running && <div className="mt-2"><LiveDot live={live} /></div>}
-        {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
+        {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} repo={repo} />}
         {!running && canEdit && <AgentLegend agents={liveAgents.roster.filter((r) => r.state !== "done").map((r) => r.name)} />}
         {!running && canEdit && <OperationsTicker lines={ops} onJump={jump} />}
         {!running && canEdit && (

@@ -52,9 +52,10 @@ export function reduce(p, projectDir) {
   }
 }
 
-function config() {
-  let file = {};
-  try { file = JSON.parse(readFileSync(join(homedir(), ".sw-twin-live.json"), "utf8")); } catch { /* optional */ }
+/** env wins, then this project's own .claude/sw-twin-live.json (one repo per project, set up by sw-twin-connect), then ~/.sw-twin-live.json (one machine-wide repo). */
+export function config(projectDir) {
+  const read = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
+  const file = (projectDir && read(join(projectDir, ".claude", "sw-twin-live.json"))) || read(join(homedir(), ".sw-twin-live.json")) || {};
   return { url: process.env.TWIN_URL ?? file.url, repo: process.env.TWIN_REPO ?? file.repo, token: process.env.TWIN_TOKEN ?? file.token };
 }
 
@@ -63,7 +64,7 @@ async function main() {
   for await (const c of process.stdin) chunks.push(c);
   const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   const ev = reduce(payload, process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd());
-  const { url, repo, token } = config();
+  const { url, repo, token } = config(process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd());
   if (!ev || !url || !repo || !token) return;
   for (const k of Object.keys(ev)) if (ev[k] === undefined) delete ev[k];
   await fetch(`${url.replace(/\/$/, "")}/api/live/events?repo=${encodeURIComponent(repo)}`, {

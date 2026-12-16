@@ -110,3 +110,14 @@ test("the build flow gives two parallel subagents of the same type their own lan
   await expect(flow.getByText("Build the orders panel")).toBeVisible();
   await expect(flow.getByText("skill · vercel:deploy")).toBeVisible();
 });
+
+test("the map offers to connect a project's Claude Code: mints a token and shows the exact command for this repo", async ({ page }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/fresh");
+  await page.getByRole("button", { name: /Connect a project/ }).click();
+  await page.getByRole("button", { name: "Create a token and show the command" }).click();
+  const cmd = page.getByLabel("Connect command");
+  await expect(cmd).toContainText("--repo acme/fresh");
+  await expect(cmd).toContainText("sw-twin-connect.mjs");
+  await expect(cmd).toContainText(/TWIN_TOKEN=[A-Za-z0-9_-]{32} /); // the token goes in the environment, not on the command line
+});

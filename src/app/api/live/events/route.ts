@@ -1,8 +1,8 @@
+import { poke } from "@/lib/github/bus";
 import { parseRepo } from "@/lib/ingest/repo";
 import { LiveEventInput, rosterFrom } from "@/lib/live/events";
 import { noteSessionStart, noteWrite } from "@/lib/live/refresh";
 import { record } from "@/lib/live/recorder";
-import { liveEvents, pushLive } from "@/lib/live/store";
 import { persist } from "@/lib/persist";
 import { matchAgentToken } from "@/lib/security/agentToken";
 import { LIMITS, rateLimit, tooMany } from "@/lib/security/ratelimit";
@@ -29,8 +29,11 @@ export async function POST(req: Request) {
   if (!parsed.success) return err("Send { session, kind, agent?, agentId?, tool?, op?, path? }.", 400);
   const ev = parsed.data;
   // L1 (local mode only; both are no-ops otherwise): decide BEFORE logging the event whether another session is mid-flight
-  const othersActive = ev.kind === "session_start" && rosterFrom(liveEvents(repo)).some((r) => r.session !== ev.session && r.state !== "done");
-  record(repo, pushLive(repo, ev)); // Phase 4: every event also goes into its session's recording
+  const store = persist();
+  const othersActive = ev.kind === "session_start" && rosterFrom(await store.listLive(repo)).some((r) => r.session !== ev.session && r.state !== "done");
+  const logged = await store.appendLive(repo, ev); // B2: shared across server instances when Postgres is configured
+  poke(`live:${repo}`); // wakes this instance's open streams at once; other instances pick it up on their next poll
+  record(repo, logged); // Phase 4: every event also goes into its session's recording
   if (ev.kind === "session_start") noteSessionStart(repo, othersActive);
   else if (ev.kind === "tool" && (ev.op === "write" || ev.op === "edit")) noteWrite(repo);
   else if (ev.kind === "tool" && ev.op === "run") noteWrite(repo, "shell");

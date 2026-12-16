@@ -4,6 +4,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
+import { liveEvents, pushLive } from "@/lib/live/store";
 import { keepRecent, type Recording } from "@/lib/live/recording";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
@@ -89,6 +90,9 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       return metas.sort((a, b) => a.createdAt - b.createdAt);
     },
     async getSnapshot(repo, sha) { return SAFE_SHA.test(sha) ? readJson<Snapshot | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "snapshots", `${sha}.json`), null) : null; },
+    sharedLive: false,
+    async appendLive(repo, input, now) { return pushLive(repo, input, now); },
+    async listLive(repo, opts) { return liveEvents(repo, opts?.now, opts?.afterSeq); },
     async putRecording(repo, rec) {
       const f = path.join(/*turbopackIgnore: true*/ dir(repo), "recordings.json");
       await writeJson(f, keepRecent([...(await readJson<Recording[]>(f, [])).filter((x) => x.id !== rec.id), rec]));
