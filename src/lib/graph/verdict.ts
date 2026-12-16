@@ -1,4 +1,5 @@
 import { ancestry, culprits } from "./nav";
+import { withoutGhosts } from "@/lib/live/ghost";
 import type { TwinGraph } from "./types";
 
 export type Tone = "nominal" | "degraded" | "failing" | "unknown";
@@ -32,7 +33,9 @@ const RULES = {
 } as const;
 
 /** Explainable, rule-based launch verdict. Pure: same graph in, same verdict out. */
-export function explainVerdict(graph: TwinGraph): Verdict {
+export function explainVerdict(shown: TwinGraph): Verdict {
+  // provisional (uncommitted, L1) blocks never count: a half-written file must not move the go/no-go
+  const graph = withoutGhosts(shown);
   const top = graph.nodes.filter((n) => !n.parentId);
   const known = top.filter((n) => n.state !== "unknown").length;
   const coverage = { known, total: top.length };

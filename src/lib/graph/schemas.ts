@@ -50,6 +50,8 @@ export const NodeSchema = z.object({
   links: z.array(z.object({ label: z.string(), url: z.string(), ok: z.boolean().optional() })).optional(),
   /** A run or deploy for this node is in flight right now */
   live: z.boolean().optional(),
+  /** L1: an agent's uncommitted work seen in the local working tree. Display only: never part of a verdict, a share or a stored map. */
+  provisional: z.boolean().optional(),
 });
 
 export const EdgeKindSchema = z.enum(["calls", "triggers", "deploys_to", "depends_on", "publishes", "reads"]);
@@ -63,6 +65,8 @@ export const EdgeSchema = z.object({
   throughput: z.number().min(0).max(1),
   /** 0..1, > 0.05 renders as an error edge */
   errorRate: z.number().min(0).max(1),
+  /** L1: see NodeSchema.provisional */
+  provisional: z.boolean().optional(),
 });
 
 export const DeployMarkerSchema = z.object({

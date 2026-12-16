@@ -52,3 +52,6 @@ next-env.d.ts
 # agent skills installed by the Vercel/Neon CLIs
 /.agents/
 /skills-lock.json
+
+# per-machine Claude Code settings (absolute paths, hook config)
+.claude/settings.local.json

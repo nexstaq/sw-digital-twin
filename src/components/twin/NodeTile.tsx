@@ -8,8 +8,8 @@ import type { NodeKind, TwinNode } from "@/lib/graph/types";
 import type { OverlayMark } from "@/lib/security/overlay";
 import { Sparkline, StatusRing, STATUS, useStatusLabel } from "./status";
 
-const VERDICT_COLOR: Record<OverlayMark["verdict"], string> = { clean: "var(--color-nominal)", review: "var(--color-degraded)", "at-risk": "var(--color-failing)" };
-const VERDICT_LABEL: Record<OverlayMark["verdict"], string> = { clean: "clean", review: "under review", "at-risk": "at risk" };
+const VERDICT_COLOR: Record<OverlayMark["verdict"], string> = { clean: "var(--color-nominal)", review: "var(--color-degraded)", "at-risk": "var(--color-failing)", working: "var(--color-accent)" };
+const VERDICT_LABEL: Record<OverlayMark["verdict"], string> = { clean: "clean", review: "under review", "at-risk": "at risk", working: "being edited now" };
 
 /**
  * An agent just touched this block (Z4): a distinct badge, separate from the health-state glow, coloured by the
@@ -53,16 +53,18 @@ interface ViewProps {
   subtitle?: string;
   /** an agent touched this block recently (Z4) */
   activity?: OverlayMark;
+  /** how many uncommitted (provisional) blocks sit somewhere inside this one */
+  newInside?: number;
 }
 
 /** Pure presentational tile, usable outside React Flow. */
-export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity }: ViewProps) {
+export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, newInside }: ViewProps) {
   const s = STATUS[node.state];
   const statusLabel = useStatusLabel();
   const Icon = KIND_ICON[node.kind];
   return (
     <div
-      className={`relative rounded-xl border bg-surface/95 px-3.5 py-3 backdrop-blur transition-[opacity,box-shadow,transform] duration-300 ${impacted ? "border-failing/80" : s.border} ${selected ? "scale-[1.03]" : ""}`}
+      className={`relative rounded-xl border bg-surface/95 px-3.5 py-3 backdrop-blur transition-[opacity,box-shadow,transform] duration-300 ${node.provisional ? "border-dashed border-accent/80" : impacted ? "border-failing/80" : s.border} ${selected ? "scale-[1.03]" : ""}`}
       style={{
         width: TILE_W,
         height: TILE_H,
@@ -73,6 +75,8 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
       }}
     >
       {activity && <ActivityBadge mark={activity} />}
+      {!node.provisional && !!newInside && <span className="absolute -left-1 -top-2.5 rounded-full bg-accent px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-void" title="Uncommitted work inside this block. Open it to see.">+{newInside} new inside</span>}
+      {node.provisional && <span className="absolute -left-1 -top-2.5 rounded-full bg-accent px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-void">new · not committed</span>}
       <div className="flex items-start gap-2.5">
         <StatusRing status={node.state} label={statusLabel(node.state)} />
         <div className="min-w-0 flex-1">
@@ -101,13 +105,13 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
   );
 }
 
-export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark }, "tile">;
+export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; newInside?: number }, "tile">;
 
 export function TileNodeComponent({ data, selected }: NodeProps<TileNode>) {
   return (
     <div className="tile-in">
       <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
-      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} selected={selected} />
+      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} newInside={data.newInside} selected={selected} />
       <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
     </div>
   );

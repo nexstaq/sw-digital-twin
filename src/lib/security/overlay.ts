@@ -1,6 +1,7 @@
 import type { TriageEvent } from "./activity";
 
-export type Verdict = "clean" | "review" | "at-risk";
+/** "working" (L0) is present tense: an agent is editing this block right now, before anything is pushed or scanned. */
+export type Verdict = "clean" | "review" | "at-risk" | "working";
 
 export interface OverlayMark {
   verdict: Verdict;
@@ -36,7 +37,7 @@ export function marksFrom(events: readonly TriageEvent[], windowMs: number, now 
   return new Map([...latest].map(([id, v]) => [id, { verdict: v.verdict, age: (now - v.ts) / windowMs }]));
 }
 
-const VERDICT_RANK: Record<Verdict, number> = { "at-risk": 2, review: 1, clean: 0 };
+const VERDICT_RANK: Record<Verdict, number> = { working: 3, "at-risk": 2, review: 1, clean: 0 };
 
 /**
  * A touched block is usually deep in the tree (a route, a file); at whatever drill level is open, its ancestors

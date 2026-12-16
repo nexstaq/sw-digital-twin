@@ -16,6 +16,8 @@ import { SourcesPanel } from "./SourcesPanel";
 import { useConnectors, useMappings } from "./useConnectors";
 import { useHealthView } from "./useHealthView";
 import { useLiveActivity } from "./useLiveActivity";
+import { useLiveAgents } from "./useLiveAgents";
+import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { useLiveHealth, type LiveState } from "./useLiveHealth";
 import { useOverrides } from "./useOverrides";
 
@@ -54,16 +56,20 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const { signals, live } = useLiveHealth(!running, repo);
   const { mappings, confirm, forget, shared } = useMappings(repo);
   const { status, proposals } = useConnectors(repo, graph, mappings, !running);
-  const { graph: g, incident, anchor } = useHealthView(graph, signals, mappings);
+  const { graph: healthGraph, incident, anchor } = useHealthView(graph, signals, mappings);
   const [activityWindow, setActivityWindow] = useState(10);
   useEffect(() => { setActivityWindow(readActivityWindow()); }, []); // eslint-disable-line react-hooks/set-state-in-effect
   const setAndSaveWindow = (m: number) => { setActivityWindow(m); try { localStorage.setItem(ACTIVITY_WINDOW_KEY, String(m)); } catch { /* private mode */ } };
   // the live feed carries findings, so only maintainers (push access) get the overlay, same access rule as the Triage page itself
-  const activity = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
+  const triageMarks = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
+  const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph);
+  const g = liveAgents.graph; // scanned map + the agent's uncommitted work, display only
+  // an agent editing a block right now outranks what a past push said about it
+  const activity = useMemo(() => new Map([...triageMarks, ...liveAgents.marks]), [triageMarks, liveAgents.marks]);
   return (
     <div className="relative">
       <Canvas graph={g} incident={incident} anchor={anchor} activity={activity}
-        nodeEditor={canEdit ? (node) => <NodeEditor key={node.id} node={node} current={overrides[node.id]} onSave={(o) => void edit(node.id, o)} error={editError} /> : undefined}
+        nodeEditor={canEdit ? (node) => node.provisional ? null : <NodeEditor key={node.id} node={node} current={overrides[node.id]} onSave={(o) => void edit(node.id, o)} error={editError} /> : undefined}
         headerExtra={<>{canEdit && <a href={`/security?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ShieldCheck size={13} aria-hidden /> Security</a>}{canEdit && <a href={`/triage?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ListOrdered size={13} aria-hidden /> Triage</a>}{canEdit && <a href={`/settings?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><Settings size={13} aria-hidden /> Access</a>}{canEdit && <HiddenPanel scanned={scanned} overrides={overrides} onEdit={(id, o) => void edit(id, o)} />}{canEdit && <SharePanel repo={repo} />}<SourcesPanel status={status} proposals={proposals} graph={graph} onConfirm={confirm} onForget={forget} shared={shared} /><SessionButton /></>} />
       <div className="pointer-events-none absolute left-4 top-[7.2rem] z-10 w-72 rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
         <div className="flex items-center gap-2 text-ink">
@@ -74,6 +80,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {progress?.stats && <div className="mt-2 font-mono text-ink-dim">{progress.stats.nodes} nodes · {progress.stats.edges} links · {progress.stats.files} files</div>}
         {!running && warnings.map((w) => <div key={w} className="mt-1.5 flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{w}</div>)}
         {!running && <div className="mt-2"><LiveDot live={live} /></div>}
+        {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
         {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>

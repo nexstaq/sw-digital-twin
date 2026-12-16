@@ -14,7 +14,7 @@ export function useReducedMotion() {
 }
 
 /** The line plus flowing particles. Particle count/speed track throughput; red + flicker on errors. */
-export function EdgeGlyph({ path, throughput, errorRate, id, faded = false }: { path: string; throughput: number; errorRate: number; id: string; faded?: boolean }) {
+export function EdgeGlyph({ path, throughput, errorRate, id, faded = false, provisional = false }: { path: string; throughput: number; errorRate: number; id: string; faded?: boolean; provisional?: boolean }) {
   const reduced = useReducedMotion();
   const bad = errorRate > 0.05;
   const color = bad ? "var(--color-failing)" : "var(--color-accent)";
@@ -26,7 +26,7 @@ export function EdgeGlyph({ path, throughput, errorRate, id, faded = false }: { 
         id={id}
         path={path}
         className={bad && !reduced ? "edge-flicker" : undefined}
-        style={{ stroke: color, opacity: faded ? 0.12 : 1, transition: "opacity .2s", strokeOpacity: bad ? 0.7 : 0.3, strokeWidth: 1.5 + throughput * 1.5, strokeDasharray: bad ? "6 4" : undefined }}
+        style={{ stroke: color, opacity: faded ? 0.12 : 1, transition: "opacity .2s", strokeOpacity: bad ? 0.7 : 0.3, strokeWidth: 1.5 + throughput * 1.5, strokeDasharray: bad ? "6 4" : provisional ? "3 5" : undefined }}
       />
       {!reduced && !faded &&
         Array.from({ length: count }, (_, i) => (
@@ -38,9 +38,9 @@ export function EdgeGlyph({ path, throughput, errorRate, id, faded = false }: { 
   );
 }
 
-export type FlowEdge = Edge<{ throughput: number; errorRate: number; faded?: boolean }, "flow">;
+export type FlowEdge = Edge<{ throughput: number; errorRate: number; faded?: boolean; provisional?: boolean }, "flow">;
 
 export function AnimatedEdge(p: EdgeProps<FlowEdge>) {
   const [path] = getBezierPath(p);
-  return <EdgeGlyph id={p.id} path={path} throughput={p.data?.throughput ?? 0.5} errorRate={p.data?.errorRate ?? 0} faded={p.data?.faded} />;
+  return <EdgeGlyph id={p.id} path={path} throughput={p.data?.throughput ?? 0.5} errorRate={p.data?.errorRate ?? 0} faded={p.data?.faded} provisional={p.data?.provisional} />;
 }

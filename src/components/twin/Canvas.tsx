@@ -189,6 +189,12 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const lensDim = useMemo(() => dimmedIds(laid.nodes.map((n) => nodeById(graph, n.id) ?? n.data.node), lens), [laid.nodes, graph, lens]);
   // a touched block's glow is also visible from any ancestor that is open right now, the same way "impact" already climbs ancestry
   const visibleActivity = useMemo(() => (activity?.size ? propagateToAncestors(activity, (id) => ancestry(graph, id)) : activity), [activity, graph]);
+  // L1: an uncommitted block is often two levels down; every block above it says so, for as long as it stays uncommitted
+  const newInside = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of graph.nodes) if (n.provisional) for (const a of ancestry(graph, n.id)) m.set(a, (m.get(a) ?? 0) + 1);
+    return m;
+  }, [graph]);
   const nodes = useMemo(
     () => laid.nodes.map((nd0) => {
       const fresh = nodeById(graph, nd0.id) ?? nd0.data.node;
@@ -203,15 +209,16 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           dim: touring ? nd.id !== tourNodeId : lit ? !lit.has(nd.id) : impact ? !inBlast : lensDim.has(nd.id),
           impacted: highlight?.mode === "impact" ? highlight.ids.includes(nd.id) : !!impact && impact.nodes.has(nd.id),
           activity: visibleActivity?.get(nd.id),
+          newInside: newInside.get(nd.id),
         },
       };
     }),
-    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity],
+    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity, newInside],
   );
   const edges = useMemo(
     () => laid.edges.map((e) => {
       const fresh = graph.edges.find((g) => g.id === e.id);
-      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
+      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
     }),
     [laid.edges, graph.edges, impact, simulating, highlight],
   );
