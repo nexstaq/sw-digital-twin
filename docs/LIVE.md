@@ -71,6 +71,13 @@ Locally it already is: hook -> `POST /api/live/events` -> in-memory log -> SSE `
 3. Keep the hook as it is: it already talks to a URL with a bearer token, so pointing `~/.sw-twin-live.json` at the deployed URL is the only client change. Recordings already persist through the shared database.
 Ghosts (uncommitted blocks) are local-only by design: they need your working tree, which a deployed server cannot see.
 
+## Reading the map while agents work
+The map's blocks are coarse (all of `src/` is one block), so three layers say what is happening inside them:
+- **Where the work is** (top right of the map): the folders agents are changing, as tiles with file and edit counts, one dot per agent, a bar for how much, and a glow while being written to. Click a tile for its files. It hides while a block's drawer is open.
+- **A sentence at the top** ("general-purpose is editing src/lib/live") while an agent is working.
+- **Tiles say where**: "edited 3 files · src/lib/live" instead of only a count. Select a block for the files themselves.
+The left panel groups repeats ("general-purpose ×5 finished", "ran 7 commands") and scrolls.
+
 ## Build flow
 In the map's left panel, the **Build flow** button opens a sheet over the map with one lane per agent (two subagents of the same type get separate lanes) and time running left to right.
 - Marks show writes, reads and commands; connectors show where main handed work to a subagent.

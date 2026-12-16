@@ -1,6 +1,8 @@
 import { ancestry } from "@/lib/graph/nav";
 import type { TwinGraph } from "@/lib/graph/types";
 import { nodeFor } from "@/lib/security/map";
+import type { FileChange } from "./files";
+import { whereLabel } from "./narrate";
 import { isDraftId, type LiveEvent } from "./events";
 
 /**
@@ -36,6 +38,8 @@ export interface NodeChange {
   links: number;
   /** files written to this very block, when it is not new */
   selfFiles?: number;
+  /** where those files are: "src/lib/live" or "src/lib/live +2" */
+  where?: string;
 }
 
 const isWrite = (e: LiveEvent) => e.kind === "tool" && (e.op === "write" || e.op === "edit") && !!e.path;
@@ -84,7 +88,7 @@ export function changeFeed(events: readonly LiveEvent[], graph: TwinGraph, windo
 }
 
 /** Per block: what changed at or below it. Only blocks with something to say get an entry. */
-export function changeSummary(feed: readonly ChangeEntry[], graph: TwinGraph): Map<string, NodeChange> {
+export function changeSummary(feed: readonly ChangeEntry[], graph: TwinGraph, files: readonly FileChange[] = []): Map<string, NodeChange> {
   const m = new Map<string, NodeChange>();
   const get = (id: string) => { let c = m.get(id); if (!c) m.set(id, (c = { added: [], edited: 0, links: 0 })); return c; };
   for (const e of feed) {
@@ -94,7 +98,7 @@ export function changeSummary(feed: readonly ChangeEntry[], graph: TwinGraph): M
       else if (e.kind === "edited") c.edited++;
       else if (e.kind === "linked") c.links++;
     }
-    if (e.kind === "edited") get(e.nodeId).selfFiles = e.files;
+    if (e.kind === "edited") { const c = get(e.nodeId); c.selfFiles = e.files; c.where = whereLabel(files.filter((f) => f.nodeId === e.nodeId)); }
   }
   return m;
 }

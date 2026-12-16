@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { TwinGraph } from "@/lib/graph/types";
 import { draftBlocks, draftMarks, liveMarks, rosterFrom, withDrafts, type AgentRow, type DraftBlock, type LiveEvent } from "@/lib/live/events";
+import { fileChanges, type FileChange } from "@/lib/live/files";
 import { changeFeed, changeSummary, type ChangeEntry, type NodeChange } from "@/lib/live/changes";
 import { EMPTY_GHOST, mergeGhosts, type Ghost } from "@/lib/live/ghost";
 import { eventsAt } from "@/lib/live/recording";
@@ -25,7 +26,7 @@ export interface GhostStatus { enabled: boolean; error?: string; nodes: number; 
  *  2. drafts (L1): a dashed placeholder per new folder, from the written paths alone, instant, for what the analysis has not caught up with.
  * A draft disappears on its own once a ghost (or a scan) cites a file in its folder.
  */
-export function useLiveAgents(enabled: boolean, repo: string, scanned: TwinGraph, replay: Replay | null = null): { roster: AgentRow[]; marks: Map<string, OverlayMark>; drafts: DraftBlock[]; connected: boolean; graph: TwinGraph; events: LiveEvent[]; ghost: GhostStatus; feed: ChangeEntry[]; changes: Map<string, NodeChange> } {
+export function useLiveAgents(enabled: boolean, repo: string, scanned: TwinGraph, replay: Replay | null = null): { roster: AgentRow[]; marks: Map<string, OverlayMark>; drafts: DraftBlock[]; connected: boolean; graph: TwinGraph; events: LiveEvent[]; files: FileChange[]; ghost: GhostStatus; feed: ChangeEntry[]; changes: Map<string, NodeChange> } {
   const [liveEvents, setEvents] = useState<LiveEvent[]>([]);
   const replaying = replay !== null;
   const now = replay?.t; // undefined when live: each derivation then reads the clock itself, on the tick
@@ -61,6 +62,7 @@ export function useLiveAgents(enabled: boolean, repo: string, scanned: TwinGraph
   const graph = useMemo(() => withDrafts(ghosted, drafts), [ghosted, drafts]);
   const status = useMemo(() => ({ enabled: ghost.enabled, error: ghost.error, nodes: ghosted.nodes.filter((n) => n.provisional).length, edges: ghosted.edges.filter((e) => e.provisional).length }), [ghost.enabled, ghost.error, ghosted]);
   const feed = useMemo(() => (enabled ? changeFeed(events, graph, FEED_WINDOW_MS, now) : []), [enabled, events, graph, tick, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const changes = useMemo(() => changeSummary(feed, graph), [feed, graph]);
-  return { roster, marks: allMarks, drafts, connected, graph, events, ghost: status, feed, changes };
+  const files = useMemo(() => (enabled ? fileChanges(events, graph, 60 * 60_000, now) : []), [enabled, events, graph, now, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changes = useMemo(() => changeSummary(feed, graph, files), [feed, graph, files]);
+  return { roster, marks: allMarks, drafts, connected, graph, events, files, ghost: status, feed, changes };
 }

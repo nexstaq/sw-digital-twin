@@ -28,7 +28,7 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
 
   await page.goto("/scan?repo=acme/fresh");
   await page.getByRole("button", { name: "Replay a session" }).click();
-  await page.getByRole("button", { name: /2 edits/ }).click();
+  await page.getByRole("button", { name: /2 edits · \d+ agents?/ }).first().click();
   const replay = page.getByRole("group", { name: "Session replay" });
   await expect(replay).toBeVisible();
   await expect(replay).toContainText("Replaying a recording, not live");
@@ -40,6 +40,12 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
   await expect(page.getByText(/edited .*orders/)).toHaveCount(0);
   await slider.fill(await slider.getAttribute("max") as string);
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible(); // the same change feed the live view uses, now fed by the recording
+  // "where the work is": the folder the edits landed in, with how many files and edits, drawn on the map; click it for its files
+  const work = page.getByRole("region", { name: "Where the work is" });
+  await expect(work).toContainText("app/api/");
+  await expect(work).toContainText("1 file · 2 edits");
+  await work.getByRole("button", { name: /orders.*1 file · 2 edits/ }).click();
+  await expect(work.getByRole("region", { name: "Changed files" })).toContainText("app/api/orders/route.ts");
   // an edited block names the files behind "N files edited": jump to it from the change list and its drawer lists them, with who wrote them
   await page.getByRole("button", { name: /edited .*orders/ }).first().click();
   const files = page.getByRole("region", { name: "Changed files" });
@@ -89,7 +95,7 @@ test("the build flow gives two parallel subagents of the same type their own lan
 
   await page.goto("/scan?repo=acme/fresh");
   await page.getByRole("button", { name: "Replay a session" }).click();
-  await page.getByRole("button", { name: /3 edits/ }).click();
+  await page.getByRole("button", { name: /3 edits · \d+ agents?/ }).first().click();
   await page.getByRole("button", { name: /Build flow/ }).click();
   const flow = page.getByRole("figure", { name: /Build flow/ });
   await expect(flow.getByRole("group", { name: "main lane" })).toBeVisible();

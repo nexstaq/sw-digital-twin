@@ -1,15 +1,16 @@
 "use client";
 
+import { collapseRuns, runsLabel } from "@/lib/live/narrate";
 import type { OpLine } from "@/lib/broadcast/operations";
 import { agentColor } from "@/lib/provenance/provenance";
 
-function Row({ line }: { line: OpLine }) {
+function Row({ line, count }: { line: OpLine; count: number }) {
   const color = agentColor(line.agent);
   const body = (
     <>
       <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />
       <span className="shrink-0 font-medium" style={{ color }}>{line.agent}</span>
-      <span className="shrink-0 text-ink-dim">{line.verb}</span>
+      <span className="shrink-0 text-ink-dim">{runsLabel(line.verb, count)}</span>
       {line.target && <span className="min-w-0 truncate font-mono text-ink">{line.target}</span>}
     </>
   );
@@ -31,14 +32,14 @@ export function OperationsTicker({ lines, onJump }: { lines: OpLine[]; onJump: (
         <div className="mt-1 text-ink-faint">Waiting for an agent to do something.</div>
       ) : (
         <ul className="mt-1.5 max-h-44 space-y-0.5 overflow-y-auto pr-0.5">
-          {lines.map((l) => (
+          {collapseRuns(lines).map(({ line: l, count }) => (
             <li key={l.id} className="change-in rounded-md">
               {l.nodeId ? (
                 <button type="button" onClick={() => onJump(l.nodeId!)} title="Show on the map" className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-raised">
-                  <Row line={l} />
+                  <Row line={l} count={count} />
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5 px-1 py-0.5"><Row line={l} /></div>
+                <div className="flex items-center gap-1.5 px-1 py-0.5"><Row line={l} count={count} /></div>
               )}
             </li>
           ))}

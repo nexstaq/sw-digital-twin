@@ -31,7 +31,7 @@ function ChangeChips({ node, change }: { node: TwinNode; change?: NodeChange }) 
   if (node.provisional) chips.push({ key: "new", tone: "added", text: "new · not committed", title: "In your working tree only. Not committed or scanned yet." });
   else if (change) {
     if (change.added.length) chips.push({ key: "add", tone: "added", text: change.added.length === 1 ? `+ ${short(change.added[0])}` : `+${change.added.length} new inside`, title: `New, not committed, inside this block: ${change.added.join(", ")}. Open it, or use the change list, to jump there.` });
-    if (change.selfFiles) chips.push({ key: "self", tone: "edited", text: `edited · ${change.selfFiles} file${change.selfFiles === 1 ? "" : "s"}`, title: "An agent wrote to this block recently." });
+    if (change.selfFiles) chips.push({ key: "self", tone: "edited", text: `edited ${change.selfFiles} file${change.selfFiles === 1 ? "" : "s"}${change.where ? ` · ${change.where}` : ""}`, title: `An agent wrote to this block recently${change.where ? `, in ${change.where}` : ""}. Select the block to see the files.` });
     else if (change.edited) chips.push({ key: "ed", tone: "edited", text: `~${change.edited} edited inside`, title: "An agent wrote to blocks inside this one recently." });
     if (!change.added.length && change.links) chips.push({ key: "ln", tone: "added", text: `+${change.links} link${change.links === 1 ? "" : "s"}`, title: "New, uncommitted links inside this block." });
   }
