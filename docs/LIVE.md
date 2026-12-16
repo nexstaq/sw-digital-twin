@@ -54,6 +54,20 @@ It never reads missing evidence as safe: with no scan, or for a link that is new
 
 The map joins blocks at the top level, so a new link inside an existing pair of top-level blocks (say a new route calling a service the package already uses) merges into the link that is already drawn: you see the new block, not a new line.
 
+## Record and replay a build session (Phase 4)
+Every event the hook reports is also written into its session's **recording** (`src/lib/live/recorder.ts`): paths, tool names and agent names only, never contents or prompts, at most 3000 events per session and the 20 newest sessions per repo. It is saved when the session ends and every 25 events, so a crashed session is not lost. Storage uses the normal persistence layer (file locally, Postgres when `DATABASE_URL` is set).
+
+In the map's left panel, **Replay a session** lists them (maintainers only, the same rule as the live view). Pick one and a scrubber appears with play/pause and 1x / 5x / 20x / 60x speed. The scrubber sets the *clock* that the live derivations read (`rosterFrom`, `liveMarks`, `draftBlocks`, `changeFeed`, all take a `now`), so the roster, working tags, new-block drafts, the change list, Follow mode and link ratings all behave exactly as they did then. **Back to live** returns to the live feed.
+
+Limit: the analysed "uncommitted blocks and links" view (ghosts) is not recorded, so a replay shows new blocks as dashed drafts only.
+
+## Making it real-time when deployed
+Locally it already is: hook -> `POST /api/live/events` -> in-memory log -> SSE `/api/live/stream` -> map, a second or two end to end. A deployed app runs on many server instances, and each has its own memory, so an event posted to one is invisible to a viewer connected to another. To make the deployed version real-time:
+1. Put the event log behind one shared store (Redis/Upstash, or a Postgres table) instead of the per-instance `Map` in `store.ts`; `pushLive` and `liveEvents` are the only two functions to swap.
+2. Replace the in-process `poke()` on the bus with that store's pub/sub (or a short poll of "events after seq N"), so a stream on any instance wakes when any instance receives an event (docs/BACKLOG.md B2).
+3. Keep the hook as it is: it already talks to a URL with a bearer token, so pointing `~/.sw-twin-live.json` at the deployed URL is the only client change. Recordings already persist through the shared database.
+Ghosts (uncommitted blocks) are local-only by design: they need your working tree, which a deployed server cannot see.
+
 ## Limits (see BACKLOG)
 - **Per server instance**: fine locally; deployed across instances needs the shared queue (B2).
 - **Draft blocks (L1)**: a folder an agent writes to that no scanned node cites (at most 8, first two segments under `services/`, `packages/` etc., else the top folder) appears as a dashed-state "unknown" block with no links, glowing while the agent works, and disappears after the 2-minute window. Root-level files never make one. It is a view-only hint: it is not stored, not scanned, and has no edges until the next scan. Selecting it still opens the normal drawer, and the edit/hide controls there do nothing useful for it yet.

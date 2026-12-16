@@ -8,6 +8,7 @@ import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { StoredRun } from "@/lib/sim/audit";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
+import type { Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
 
 export interface SnapshotMeta { sha: string; committedAt?: string; createdAt: number }
@@ -74,6 +75,9 @@ export interface Persist {
   /** T2: the one outbound alert webhook configured per repo; null removes it. Includes the per-series last-alerted state, so a check is idempotent. */
   getAlertWebhook(repo: string): Promise<AlertWebhook | null>;
   putAlertWebhook(repo: string, webhook: AlertWebhook | null): Promise<void>;
+  /** Phase 4: recorded agent build sessions (paths and tool names only), newest first, capped at MAX_RECORDINGS. Upserts by session id. */
+  putRecording(repo: string, rec: Recording): Promise<void>;
+  listRecordings(repo: string): Promise<Recording[]>;
 }
 
 export const RETENTION_MS = 7 * 24 * 3_600_000;

@@ -182,6 +182,20 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect((await p.getSnapshot("acme/shop", SHA))!.graph.nodes.length).toBe(fixtureGraph.nodes.length);
     expect(await p.getSnapshot("acme/shop", "c".repeat(40))).toBeNull();
   });
+  it("stores recorded sessions per repo: upserted by id, newest first, capped", async () => {
+    const p = make();
+    expect(await p.listRecordings("acme/shop")).toEqual([]);
+    const rec = (id: string, at: number, n = 1) => ({ id, repo: "acme/shop", startedAt: at, endedAt: at + n, ended: false, events: [] as never[] });
+    await p.putRecording("Acme/Shop", rec("s1", 100));
+    await p.putRecording("acme/shop", rec("s2", 200));
+    await p.putRecording("acme/shop", { ...rec("s1", 100, 5), ended: true });
+    const all = await p.listRecordings("acme/shop");
+    expect(all.map((r) => r.id)).toEqual(["s2", "s1"]);
+    expect(all[1]).toMatchObject({ ended: true, endedAt: 105 });
+    expect(await p.listRecordings("other/repo")).toEqual([]);
+    for (let i = 0; i < 25; i++) await p.putRecording("acme/shop", rec(`x${i}`, 1000 + i));
+    expect((await p.listRecordings("acme/shop")).length).toBe(20);
+  });
   it("stores triage events per repo, oldest first, capped at MAX_EVENTS", async () => {
     const p = make();
     expect(await p.getTriageEvents("acme/shop")).toEqual([]);

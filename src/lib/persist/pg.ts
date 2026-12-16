@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
+import { MAX_RECORDINGS, type Recording } from "@/lib/live/recording";
 import { MAX_EVENTS, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
@@ -50,6 +51,9 @@ export function ddl(schema: string): string[] {
        PRIMARY KEY (repo, id))`,
     `CREATE TABLE IF NOT EXISTS ${s}.triage_events (
        repo text NOT NULL, id text NOT NULL, ts bigint NOT NULL, data jsonb NOT NULL,
+       PRIMARY KEY (repo, id))`,
+    `CREATE TABLE IF NOT EXISTS ${s}.recordings (
+       repo text NOT NULL, id text NOT NULL, started_at bigint NOT NULL, data jsonb NOT NULL,
        PRIMARY KEY (repo, id))`,
     `CREATE TABLE IF NOT EXISTS ${s}.runs (
        repo text NOT NULL, run_id text NOT NULL, ts bigint NOT NULL, kind text NOT NULL, roe_hash text NOT NULL,
@@ -219,6 +223,18 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       const r = await sql(`SELECT sha, committed_at, created_at, graph FROM ${t("snapshots")} WHERE repo = $1 AND sha = $2`, [k(repo), sha]);
       const x = r[0];
       return x ? { sha: String(x.sha), ...(x.committed_at ? { committedAt: String(x.committed_at) } : {}), createdAt: Number(x.created_at), graph: x.graph as Snapshot["graph"] } : null;
+    },
+    async putRecording(repo, rec) {
+      await init();
+      await sql(`INSERT INTO ${t("recordings")} (repo, id, started_at, data) VALUES ($1, $2, $3, $4::jsonb)
+                 ON CONFLICT (repo, id) DO UPDATE SET started_at = EXCLUDED.started_at, data = EXCLUDED.data`, [k(repo), rec.id, rec.startedAt, JSON.stringify(rec)]);
+      await sql(`DELETE FROM ${t("recordings")} WHERE repo = $1 AND id NOT IN
+                 (SELECT id FROM ${t("recordings")} WHERE repo = $1 ORDER BY started_at DESC LIMIT $2)`, [k(repo), MAX_RECORDINGS]);
+    },
+    async listRecordings(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("recordings")} WHERE repo = $1 ORDER BY started_at DESC`, [k(repo)]);
+      return r.map((x) => x.data as Recording);
     },
     async putTriageEvent(repo, e) {
       await init();

@@ -16,7 +16,8 @@ import { SourcesPanel } from "./SourcesPanel";
 import { useConnectors, useMappings } from "./useConnectors";
 import { useHealthView } from "./useHealthView";
 import { useLiveActivity } from "./useLiveActivity";
-import { useLiveAgents } from "./useLiveAgents";
+import { useLiveAgents, type Replay } from "./useLiveAgents";
+import { SessionReplay } from "./SessionReplay";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { ChangeFeed } from "./ChangeFeed";
 import { useFindings } from "./useFindings";
@@ -66,7 +67,8 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const setAndSaveWindow = (m: number) => { setActivityWindow(m); try { localStorage.setItem(ACTIVITY_WINDOW_KEY, String(m)); } catch { /* private mode */ } };
   // the live feed carries findings, so only maintainers (push access) get the overlay, same access rule as the Triage page itself
   const triageMarks = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
-  const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph);
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph, replay);
   const g = liveAgents.graph; // scanned map + the agent's uncommitted work, display only
   // L3: how secure each connection is, on the map as shown (so a link an agent just added is rated the moment it appears)
   const { set: findingSet } = useFindings(canEdit && !running, repo);
@@ -109,6 +111,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && warnings.map((w) => <div key={w} className="mt-1.5 flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{w}</div>)}
         {!running && <div className="mt-2"><LiveDot live={live} /></div>}
         {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
+        {!running && canEdit && <SessionReplay repo={repo} replay={replay} onReplay={setReplay} />}
         {!running && canEdit && <ChangeFeed feed={liveAgents.feed} onJump={jump} follow={follow} onFollow={setFollow} risks={edgeRisks} />}
         {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}

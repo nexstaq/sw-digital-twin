@@ -1,6 +1,7 @@
 import { parseRepo } from "@/lib/ingest/repo";
 import { LiveEventInput, rosterFrom } from "@/lib/live/events";
 import { noteSessionStart, noteWrite } from "@/lib/live/refresh";
+import { record } from "@/lib/live/recorder";
 import { liveEvents, pushLive } from "@/lib/live/store";
 import { persist } from "@/lib/persist";
 import { matchAgentToken } from "@/lib/security/agentToken";
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
   const ev = parsed.data;
   // L1 (local mode only; both are no-ops otherwise): decide BEFORE logging the event whether another session is mid-flight
   const othersActive = ev.kind === "session_start" && rosterFrom(liveEvents(repo)).some((r) => r.session !== ev.session && r.state !== "done");
-  pushLive(repo, ev);
+  record(repo, pushLive(repo, ev)); // Phase 4: every event also goes into its session's recording
   if (ev.kind === "session_start") noteSessionStart(repo, othersActive);
   else if (ev.kind === "tool" && (ev.op === "write" || ev.op === "edit")) noteWrite(repo);
   else if (ev.kind === "tool" && ev.op === "run") noteWrite(repo, "shell");

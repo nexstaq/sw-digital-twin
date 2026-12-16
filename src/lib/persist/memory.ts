@@ -6,6 +6,7 @@ import { appendEvent, type TriageEvent } from "@/lib/security/activity";
 import type { AgentToken } from "@/lib/security/agentToken";
 import type { GateOverride, GatePolicy } from "@/lib/security/gate";
 import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
+import { keepRecent, type Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
 import type { StoredRun } from "@/lib/sim/audit";
 import { RETENTION_MS, type Persist, type Snapshot } from "./types";
@@ -46,6 +47,7 @@ export function memoryPersist(): Persist {
   const sched = new Map<string, Schedule>();
   const acc = new Map<string, AccessSettings>();
   const events = new Map<string, TriageEvent[]>();
+  const recs = new Map<string, Recording[]>();
   const gatePolicy = new Map<string, GatePolicy>();
   const gateOverrides = new Map<string, Record<string, GateOverride>>();
   const runs = new Map<string, Map<string, StoredRun>>();
@@ -79,6 +81,8 @@ export function memoryPersist(): Persist {
     async putSnapshot(repo, s) { (snaps.get(k(repo)) ?? snaps.set(k(repo), new Map()).get(k(repo))!).set(s.sha, s); },
     async listSnapshots(repo) { return [...(snaps.get(k(repo))?.values() ?? [])].map((s) => ({ sha: s.sha, committedAt: s.committedAt, createdAt: s.createdAt })).sort((a, b) => a.createdAt - b.createdAt); },
     async getSnapshot(repo, sha) { return snaps.get(k(repo))?.get(sha) ?? null; },
+    async putRecording(repo, rec) { recs.set(k(repo), keepRecent([...(recs.get(k(repo)) ?? []).filter((x) => x.id !== rec.id), structuredClone(rec)])); },
+    async listRecordings(repo) { return structuredClone(recs.get(k(repo)) ?? []); },
     async putTriageEvent(repo, e) { events.set(k(repo), appendEvent(events.get(k(repo)) ?? [], e)); },
     async getTriageEvents(repo) { return structuredClone(events.get(k(repo)) ?? []); },
     async getGatePolicy(repo) { return structuredClone(gatePolicy.get(k(repo)) ?? null); },

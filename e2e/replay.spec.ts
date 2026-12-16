@@ -1,0 +1,48 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { mapRepo, signIn } from "./helpers";
+
+/** Phase 4: a recorded build session is saved as the hook reports it, and replays on the same map. Uses acme/fresh (no other spec touches it). */
+async function post(request: APIRequestContext, secret: string, body: object) {
+  const res = await request.post("/api/live/events?repo=acme/fresh", { headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, data: JSON.stringify(body) });
+  expect(res.status()).toBe(202);
+}
+
+test("a session the hook reports is recorded, listed, and replays on the map with a scrubber", async ({ page, request }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/fresh");
+
+  const minted = await page.request.post("/api/agent-tokens?repo=acme/fresh", { data: { label: "replay e2e" } });
+  expect(minted.status()).toBe(201);
+  const { secret } = (await minted.json()) as { secret: string };
+
+  await post(request, secret, { session: "rec-1", kind: "session_start" });
+  await post(request, secret, { session: "rec-1", kind: "tool", tool: "Write", op: "write", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: "rec-1", kind: "tool", tool: "Edit", op: "edit", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: "rec-1", kind: "session_end" });
+
+  // maintainers only: the list is refused without a session
+  expect((await request.get("/api/live/recordings?repo=acme/fresh")).status()).toBeGreaterThanOrEqual(401);
+  const list = (await (await page.request.get("/api/live/recordings?repo=acme/fresh")).json()) as { recordings: { id: string; events: number; writes: number; ended: boolean }[] };
+  expect(list.recordings.find((r) => r.id === "rec-1")).toMatchObject({ events: 4, writes: 2, ended: true });
+  expect((await page.request.get("/api/live/recordings?repo=acme/fresh&id=nope")).status()).toBe(404);
+
+  await page.goto("/scan?repo=acme/fresh");
+  await page.getByRole("button", { name: "Replay a session" }).click();
+  await page.getByRole("button", { name: /2 edits/ }).click();
+  const replay = page.getByRole("group", { name: "Session replay" });
+  await expect(replay).toBeVisible();
+  await expect(replay).toContainText("Replaying a recording, not live");
+
+  // scrub to the very start: nothing has happened yet; to the end: both edits are in the feed
+  const slider = replay.getByRole("slider", { name: "Replay time" });
+  await replay.getByRole("button", { name: /Pause/ }).click().catch(() => {}); // it starts playing; stop it before scrubbing
+  await slider.fill(await slider.getAttribute("min") as string);
+  await expect(page.getByText(/edited .*orders/)).toHaveCount(0);
+  await slider.fill(await slider.getAttribute("max") as string);
+  await expect(page.getByText(/edited .*orders/).first()).toBeVisible(); // the same change feed the live view uses, now fed by the recording
+  await slider.fill(await slider.getAttribute("min") as string);
+  await expect(page.getByText(/edited .*orders/)).toHaveCount(0); // and it goes away again when scrubbed back
+
+  await page.getByRole("button", { name: "Back to live" }).click();
+  await expect(page.getByRole("group", { name: "Session replay" })).toHaveCount(0);
+});
