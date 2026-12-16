@@ -44,9 +44,11 @@ function AskBox({ onAsk }: { onAsk: (q: string) => Promise<{ ok: true; text: str
   );
 }
 
-export function SideDrawer({ node, childCount, lens, onClose, onDrill, onAsk, editor }: {
+export function SideDrawer({ node, childCount, lens, onClose, onDrill, onAsk, editor, changedFiles }: {
   /** "correct this node" form, offered to people with push access */
   editor?: ReactNode;
+  /** the files an agent edited in or inside this block */
+  changedFiles?: ReactNode;
   node: TwinNode | null; childCount: number; lens: Lens; onClose: () => void; onDrill: () => void;
   onAsk?: (nodeId: string, question: string) => Promise<{ ok: true; text: string } | { ok: false; message: string }>;
 }) {
@@ -125,6 +127,7 @@ export function SideDrawer({ node, childCount, lens, onClose, onDrill, onAsk, ed
             </section>
 
             {onAsk && <AskBox key={node.id} onAsk={(q) => onAsk(node.id, q)} />}
+            {changedFiles}
             {editor}
 
             {node.owners && (

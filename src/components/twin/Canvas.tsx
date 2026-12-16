@@ -13,6 +13,8 @@ import { dimmedIds, tileSubtitle } from "@/lib/graph/lens";
 import { ancestry } from "@/lib/graph/nav";
 import { useTwin } from "@/lib/store";
 import type { NodeChange } from "@/lib/live/changes";
+import { filesFor, type FileChange } from "@/lib/live/files";
+import { ChangedFiles } from "./ChangedFiles";
 import type { AgentShare } from "@/lib/provenance/provenance";
 import type { EdgeRisk } from "@/lib/security/edges";
 import { EdgeRiskCard } from "./EdgeRiskCard";
@@ -41,9 +43,9 @@ const getElk = () => (elkPromise ??= import("elkjs/lib/elk.bundled.js").then((m)
 /** zooming in past this over a node with children opens it */
 const AUTO_DRILL_ZOOM = 1.5;
 
-interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange>; /** which agents built each block */ provenance?: Map<string, AgentShare[]>; /** how secure each connection is (L3); click a link for the why, and the Risk lens colours links by it */ edgeRisks?: Map<string, EdgeRisk> }
+interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange>; /** which agents built each block */ provenance?: Map<string, AgentShare[]>; /** every file an agent wrote to, so a block can say which */ files?: FileChange[]; /** fly to a block by id (opens every level above it) */ onJump?: (nodeId: string) => void; /** how secure each connection is (L3); click a link for the why, and the Risk lens colours links by it */ edgeRisks?: Map<string, EdgeRisk> }
 
-function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes, provenance, edgeRisks }: { graph: TwinGraph } & ViewProps) {
+function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes, provenance, files, onJump, edgeRisks }: { graph: TwinGraph } & ViewProps) {
   const { path, selectedId, lens, drill, upTo, select, setPath, setLens, tourStep, highlight, setHighlight, setPalette, replay, setReplay, setScrub } = useTwin();
   // In the Simulate lens the map shows the simulation's health; the banner, timeline and everything else keep using the real one.
   const simOverlay = useTwin((s) => s.simOverlay);
@@ -311,6 +313,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           node={touring || simulating ? null : selected}
           lens={lens}
           childCount={selected ? childrenOf(graph, selected.id).length : 0}
+          changedFiles={selected && files?.length ? (() => { const f = filesFor(files, graph, selected.id); return f.self.length + f.inside.length ? <ChangedFiles self={f.self} inside={f.inside} graph={graph} onJump={onJump} /> : null; })() : undefined}
           editor={selected && nodeEditor ? nodeEditor(selected) : undefined}
           onClose={() => select(null)}
           onDrill={() => selected && open(selected.id)}
@@ -319,6 +322,14 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
             return (await res.json()) as { ok: true; text: string } | { ok: false; message: string };
           }}
         />
+        {files?.length && path.length > 0 && !touring && !simulating && !selected ? (() => {
+          const f = filesFor(files, graph, path[path.length - 1]!);
+          return f.self.length + f.inside.length ? (
+            <div className="pointer-events-auto absolute bottom-12 right-4 z-10 max-h-72 w-80 overflow-y-auto rounded-xl border border-line bg-surface/95 p-3 text-xs backdrop-blur">
+              <ChangedFiles compact self={f.self} inside={f.inside} graph={graph} onJump={onJump} />
+            </div>
+          ) : null;
+        })() : null}
         {selEdgeRisk && edgeSel && !touring && !simulating && <EdgeRiskCard risk={selEdgeRisk} graph={graph} edgeId={edgeSel} onClose={() => setEdgeSel(null)} />}
         {touring && <TourPlayer graph={graph} onExit={() => setLens("overview")} />}
         {simulating && <SimulatePanel graph={realGraph} />}

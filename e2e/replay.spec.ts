@@ -40,6 +40,11 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
   await expect(page.getByText(/edited .*orders/)).toHaveCount(0);
   await slider.fill(await slider.getAttribute("max") as string);
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible(); // the same change feed the live view uses, now fed by the recording
+  // an edited block names the files behind "N files edited": jump to it from the change list and its drawer lists them, with who wrote them
+  await page.getByRole("button", { name: /edited .*orders/ }).first().click();
+  const files = page.getByRole("region", { name: "Changed files" });
+  await expect(files).toContainText("app/api/orders/route.ts");
+  await expect(files).toContainText("main ×2");
   // the live-operations ticker and the per-agent chips on the block are fed by the same recording
   await expect(page.getByText("Live operations")).toBeVisible();
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible();

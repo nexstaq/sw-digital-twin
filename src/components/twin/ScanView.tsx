@@ -23,6 +23,7 @@ import { provenance as provenanceOf } from "@/lib/provenance/provenance";
 import { operationLines } from "@/lib/broadcast/operations";
 import { OperationsTicker } from "../broadcast/OperationsTicker";
 import { AgentLegend } from "../provenance/AgentLegend";
+import { fileChanges } from "@/lib/live/files";
 import { SessionReplay } from "./SessionReplay";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { ChangeFeed } from "./ChangeFeed";
@@ -80,6 +81,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const { set: findingSet } = useFindings(canEdit && !running, repo);
   const edgeRisks = useMemo(() => scoreEdges(g, findingSet), [g, findingSet]);
   const provenance = useMemo(() => provenanceOf(liveAgents.events, g), [liveAgents.events, g]);
+  const files = useMemo(() => fileChanges(liveAgents.events, g, 60 * 60_000, replay ? replay.t : undefined), [liveAgents.events, g, replay]);
   const ops = useMemo(() => operationLines(liveAgents.events, g), [liveAgents.events, g]);
   const impact = useMemo(() => sessionImpact(liveAgents.events, g, edgeRisks), [liveAgents.events, g, edgeRisks]);
   // L2: fly to a block (opens every level above it, the same move the GO / NO-GO banner makes), by hand or in Follow mode
@@ -107,7 +109,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const activity = useMemo(() => new Map([...triageMarks, ...liveAgents.marks]), [triageMarks, liveAgents.marks]);
   return (
     <div className="relative">
-      <Canvas graph={g} incident={incident} anchor={anchor} activity={activity} changes={liveAgents.changes} provenance={provenance} edgeRisks={edgeRisks}
+      <Canvas graph={g} incident={incident} anchor={anchor} activity={activity} changes={liveAgents.changes} provenance={provenance} files={files} onJump={jump} edgeRisks={edgeRisks}
         nodeEditor={canEdit ? (node) => node.provisional ? null : <NodeEditor key={node.id} node={node} current={overrides[node.id]} onSave={(o) => void edit(node.id, o)} error={editError} /> : undefined}
         headerExtra={<>{canEdit && <a href={`/security?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ShieldCheck size={13} aria-hidden /> Security</a>}{canEdit && <a href={`/triage?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ListOrdered size={13} aria-hidden /> Triage</a>}{canEdit && <a href={`/settings?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><Settings size={13} aria-hidden /> Access</a>}{canEdit && <HiddenPanel scanned={scanned} overrides={overrides} onEdit={(id, o) => void edit(id, o)} />}{canEdit && <SharePanel repo={repo} />}<SourcesPanel status={status} proposals={proposals} graph={graph} onConfirm={confirm} onForget={forget} shared={shared} /><SessionButton /></>} />
       <div className="pointer-events-none absolute left-4 top-[7.2rem] z-10 w-72 rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
