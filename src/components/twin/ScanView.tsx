@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Bot, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, Bot, Waypoints, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
 import { streamSse } from "@/lib/sse";
 import { applyOverrides } from "@/lib/graph/overrides";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -24,6 +24,7 @@ import { operationLines } from "@/lib/broadcast/operations";
 import { OperationsTicker } from "../broadcast/OperationsTicker";
 import { AgentLegend } from "../provenance/AgentLegend";
 import { fileChanges } from "@/lib/live/files";
+import { FlowPanel } from "../flow/FlowPanel";
 import { SessionReplay } from "./SessionReplay";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { ChangeFeed } from "./ChangeFeed";
@@ -75,6 +76,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   // the live feed carries findings, so only maintainers (push access) get the overlay, same access rule as the Triage page itself
   const triageMarks = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
   const [replay, setReplay] = useState<Replay | null>(null);
+  const [showFlow, setShowFlow] = useState(false);
   const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph, replay);
   const g = liveAgents.graph; // scanned map + the agent's uncommitted work, display only
   // L3: how secure each connection is, on the map as shown (so a link an agent just added is rated the moment it appears)
@@ -124,12 +126,20 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
         {!running && canEdit && <AgentLegend agents={liveAgents.roster.filter((r) => r.state !== "done").map((r) => r.name)} />}
         {!running && canEdit && <OperationsTicker lines={ops} onJump={jump} />}
+        {!running && canEdit && (
+          <div className="pointer-events-auto mt-2 border-t border-line pt-2">
+            <button type="button" onClick={() => setShowFlow((v) => !v)} aria-pressed={showFlow} className={`flex items-center gap-1.5 ${showFlow ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
+              <Waypoints size={12} aria-hidden /> Build flow {showFlow ? "on" : "off"}
+            </button>
+          </div>
+        )}
         {!running && canEdit && <SessionReplay repo={repo} replay={replay} onReplay={setReplay} />}
         {!running && canEdit && <ChangeFeed feed={liveAgents.feed} onJump={jump} follow={follow} onFollow={setFollow} risks={edgeRisks} />}
         {!running && canEdit && <SessionImpactCard impact={impact} onJump={jump} replaying={replay !== null} />}
         {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>
+      {!running && canEdit && showFlow && <FlowPanel events={replay ? replay.events : liveAgents.events} graph={g} cursor={replay?.t} onJump={jump} onClose={() => setShowFlow(false)} />}
     </div>
   );
 }

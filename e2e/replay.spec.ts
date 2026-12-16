@@ -45,6 +45,14 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
   const files = page.getByRole("region", { name: "Changed files" });
   await expect(files).toContainText("app/api/orders/route.ts");
   await expect(files).toContainText("main ×2");
+  // the build flow: one lane for main with its two writes as marks, and the replay cursor on it
+  await page.getByRole("button", { name: /Build flow/ }).click();
+  const flow = page.getByRole("figure", { name: /Build flow/ });
+  await expect(flow).toBeVisible();
+  await expect(flow.getByRole("group", { name: "main lane" })).toBeVisible();
+  await expect(flow.getByTitle(/POST \/api\/orders · /).first()).toBeVisible();
+  await page.getByRole("button", { name: "Close build flow" }).click();
+  await expect(flow).toHaveCount(0);
   // the live-operations ticker and the per-agent chips on the block are fed by the same recording
   await expect(page.getByText("Live operations")).toBeVisible();
   await expect(page.getByText(/edited .*orders/).first()).toBeVisible();
@@ -60,4 +68,31 @@ test("a session the hook reports is recorded, listed, and replays on the map wit
 
   await page.getByRole("button", { name: "Back to live" }).click();
   await expect(page.getByRole("group", { name: "Session replay" })).toHaveCount(0);
+});
+
+test("the build flow gives two parallel subagents of the same type their own lanes", async ({ page, request }) => {
+  await signIn(page);
+  await mapRepo(page, "acme/fresh");
+  const minted = await page.request.post("/api/agent-tokens?repo=acme/fresh", { data: { label: "flow e2e" } });
+  const { secret } = (await minted.json()) as { secret: string };
+
+  const s = "par-1";
+  await post(request, secret, { session: s, kind: "session_start" });
+  await post(request, secret, { session: s, kind: "subagent_start", agent: "general-purpose", agentId: "a1" });
+  await post(request, secret, { session: s, kind: "subagent_start", agent: "general-purpose", agentId: "a2" });
+  await post(request, secret, { session: s, kind: "tool", agent: "general-purpose", agentId: "a1", tool: "Write", op: "write", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: s, kind: "tool", agent: "general-purpose", agentId: "a2", tool: "Edit", op: "edit", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: s, kind: "tool", tool: "Edit", op: "edit", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: s, kind: "subagent_stop", agent: "general-purpose", agentId: "a1" });
+  await post(request, secret, { session: s, kind: "subagent_stop", agent: "general-purpose", agentId: "a2" });
+  await post(request, secret, { session: s, kind: "session_end" });
+
+  await page.goto("/scan?repo=acme/fresh");
+  await page.getByRole("button", { name: "Replay a session" }).click();
+  await page.getByRole("button", { name: /3 edits/ }).click();
+  await page.getByRole("button", { name: /Build flow/ }).click();
+  const flow = page.getByRole("figure", { name: /Build flow/ });
+  await expect(flow.getByRole("group", { name: "main lane" })).toBeVisible();
+  await expect(flow.getByRole("group", { name: "general-purpose lane" })).toHaveCount(2); // same type, two lanes
+  await expect(page.getByText(/3 agents · 3 writes/)).toBeVisible();
 });

@@ -71,6 +71,13 @@ Locally it already is: hook -> `POST /api/live/events` -> in-memory log -> SSE `
 3. Keep the hook as it is: it already talks to a URL with a bearer token, so pointing `~/.sw-twin-live.json` at the deployed URL is the only client change. Recordings already persist through the shared database.
 Ghosts (uncommitted blocks) are local-only by design: they need your working tree, which a deployed server cannot see.
 
+## Build flow
+In the map's left panel, the **Build flow** button opens a sheet over the map with one lane per agent (two subagents of the same type get separate lanes) and time running left to right.
+- Marks show writes, reads and commands; connectors show where main handed work to a subagent.
+- The window selector (All, Last 5 min, Last 1 min) zooms the time axis, and the sheet follows the replay scrubber.
+- Clicking a mark jumps to its block on the map.
+- Command marks never include the command text, only that a command ran.
+
 ## Limits (see BACKLOG)
 - **Per server instance**: fine locally; deployed across instances needs the shared queue (B2).
 - **Draft blocks (L1)**: a folder an agent writes to that no scanned node cites (at most 8, first two segments under `services/`, `packages/` etc., else the top folder) appears as a dashed-state "unknown" block with no links, glowing while the agent works, and disappears after the 2-minute window. Root-level files never make one. It is a view-only hint: it is not stored, not scanned, and has no edges until the next scan. Selecting it still opens the normal drawer, and the edit/hide controls there do nothing useful for it yet.
