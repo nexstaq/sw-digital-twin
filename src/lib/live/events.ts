@@ -17,7 +17,17 @@ export const LiveEventInput = z.strictObject({
   tool: z.string().trim().min(1).max(40).optional(),
   op: z.enum(["read", "write", "edit", "run", "other"]).optional(),
   path: z.string().max(500).optional(),
+  /** a SHORT human label, never a prompt: for a spawn, the description its caller gave it ("Add provenance lib"); for a Skill call, the skill's name */
+  label: z.string().max(200).transform((v) => cleanLabel(v)).optional(),
+  /** on a spawn call: the id of the subagent it started, so the description can be tied to that exact lane */
+  spawns: z.string().trim().min(1).max(80).optional(),
 });
+/** One line, no control characters, at most 80 characters: a label is for reading, not a place to carry text. */
+export function cleanLabel(raw: string): string | undefined {
+  const t = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return t || undefined;
+}
+
 export type LiveEventInput = z.infer<typeof LiveEventInput>;
 
 export interface LiveEvent extends Omit<LiveEventInput, "path"> { seq: number; ts: number; path?: string }
@@ -36,6 +46,8 @@ export const IDLE_MS = 5 * 60_000; // quiet this long and it drops off the roste
 
 export interface AgentRow {
   key: string;
+  /** what this subagent was asked to do, in the caller's own few words (the spawn call's description) */
+  purpose?: string;
   session: string;
   name: string;
   state: "working" | "idle" | "done";
@@ -47,15 +59,23 @@ export interface AgentRow {
   reads: number;
 }
 
+/** subagent id -> what it was started to do, from the spawn calls that named it. */
+export function purposesOf(events: readonly LiveEvent[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const e of events) if (e.kind === "tool" && e.spawns && e.label) m.set(e.spawns, e.label);
+  return m;
+}
+
 /** The roster: one row per (session, agent). Pure, derived from the event log, so a reload and a replay agree. */
 export function rosterFrom(events: readonly LiveEvent[], now = Date.now()): AgentRow[] {
   const rows = new Map<string, AgentRow>();
   const ended = new Set<string>();
+  const purposes = purposesOf(events);
   for (const e of events) {
     if (e.kind === "session_end") { ended.add(e.session); continue; }
     const name = e.agent ?? "main";
     const key = `${e.session}:${e.agentId ?? name}`;
-    const row = rows.get(key) ?? { key, session: e.session, name, state: "idle", lastTs: e.ts, startedAt: e.ts, edits: 0, reads: 0 };
+    const row = rows.get(key) ?? { key, session: e.session, name, state: "idle", lastTs: e.ts, startedAt: e.ts, edits: 0, reads: 0, ...(e.agentId && purposes.get(e.agentId) ? { purpose: purposes.get(e.agentId) } : {}) };
     if (e.kind === "subagent_stop") row.state = "done";
     else if (row.state === "done" && e.kind === "tool") row.state = "idle";
     row.lastTs = Math.max(row.lastTs, e.ts);

@@ -84,4 +84,19 @@ describe("buildFlow", () => {
     expect([m.start, m.end]).toEqual([5000, 6000]);
     expect(m.ticks).toHaveLength(5);
   });
+
+  it("names what each subagent was started to do and which skills it used, per lane", () => {
+    const g = { repo: "o/r", deploys: [], nodes: [], edges: [] } as unknown as TwinGraph;
+    const base = { session: "s", seq: 0 };
+    const evs = [
+      { ...base, seq: 1, ts: 1, kind: "tool", agent: "main", tool: "Agent", op: "other", label: "Build the model", spawns: "a1" },
+      { ...base, seq: 2, ts: 2, kind: "tool", agent: "main", tool: "Agent", op: "other", label: "Build the panel", spawns: "a2" },
+      { ...base, seq: 3, ts: 3, kind: "subagent_start", agent: "general-purpose", agentId: "a1" },
+      { ...base, seq: 4, ts: 4, kind: "subagent_start", agent: "general-purpose", agentId: "a2" },
+      { ...base, seq: 5, ts: 5, kind: "tool", agent: "general-purpose", agentId: "a1", tool: "Skill", op: "other", label: "vercel:deploy" },
+    ] as unknown as LiveEvent[];
+    const m = buildFlow(evs, g, 10);
+    expect(m.lanes.filter((l) => l.role === "subagent").map((l) => [l.key, l.purpose, l.skills ?? []])).toEqual([["a1", "Build the model", ["vercel:deploy"]], ["a2", "Build the panel", []]]);
+    expect(m.lanes[0]!.marks.map((x) => x.label)).toEqual(["delegated: Build the model", "delegated: Build the panel"]);
+  });
 });

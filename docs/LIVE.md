@@ -78,6 +78,9 @@ The map's blocks are coarse (all of `src/` is one block), so three layers say wh
 - **Tiles say where**: "edited 3 files · src/lib/live" instead of only a count. Select a block for the files themselves.
 The left panel groups repeats ("general-purpose ×5 finished", "ran 7 commands") and scrolls.
 
+## Traceability: what each subagent was for
+A lane or roster row says not just "general-purpose" but what it was started to do, and which skills it used. The hook now also sends two short things it used not to: for a spawn call, its **description** (the 3-5 word label its caller gave it, capped at 80 characters, one line) plus the id of the subagent it started, so the description lands on exactly that lane even when two subagents of the same type run in parallel; and for a Skill call, the skill's **name**. It still never sends a prompt, file contents or tool output. Seen in: the roster (purpose under the name), the build-flow lane label (name, purpose, skills), the operations list ("delegated: Build the model", "used skill vercel:deploy"), and recordings. If you do not want descriptions sent, remove the `label` lines in `scripts/claude-live-hook.mjs`; everything else works without them.
+
 ## Build flow
 In the map's left panel, the **Build flow** button opens a sheet over the map with one lane per agent (two subagents of the same type get separate lanes) and time running left to right.
 - Marks show writes, reads and commands; connectors show where main handed work to a subagent.

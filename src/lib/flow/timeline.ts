@@ -1,5 +1,5 @@
 import type { TwinGraph } from "@/lib/graph/types";
-import { ACTIVE_MS, type LiveEvent } from "@/lib/live/events";
+import { ACTIVE_MS, purposesOf, type LiveEvent } from "@/lib/live/events";
 import { nodeFor } from "@/lib/security/map";
 import type { FlowHandoff, FlowLane, FlowMark, FlowModel, OpKind } from "./types";
 
@@ -28,6 +28,7 @@ export function buildFlow(events: readonly LiveEvent[], graph: TwinGraph, now: n
     return a;
   };
   const main = mk("main", "main", "main", evs[0].ts);
+  const purposes = purposesOf(evs);
   const handoffs: FlowHandoff[] = [];
 
   for (const e of evs) {
@@ -55,6 +56,11 @@ export function buildFlow(events: readonly LiveEvent[], graph: TwinGraph, now: n
     const kind: OpKind = op === "write" || op === "edit" ? "write" : op === "read" ? "read" : op === "run" ? "run" : "other";
     const mark: FlowMark = { id: `${e.session}:${e.seq}`, ts: e.ts, kind, label: "" };
     if (kind === "run") mark.label = "ran a command";
+    else if (e.tool === "Agent" || e.tool === "Task") mark.label = e.label ? `delegated: ${e.label}` : "delegated work";
+    else if (e.tool === "Skill" && e.label) {
+      mark.label = `skill: ${e.label}`;
+      if (!(acc.lane.skills ??= []).includes(e.label)) acc.lane.skills.push(e.label);
+    }
     else {
       const id = e.path && (kind === "write" || kind === "read") ? nodeFor(graph, { path: e.path }) : null;
       const n = id ? graph.nodes.find((x) => x.id === id) : undefined;
@@ -69,6 +75,7 @@ export function buildFlow(events: readonly LiveEvent[], graph: TwinGraph, now: n
   let end = evs[evs.length - 1].ts;
   if (end === start) end = start + 1000;
 
+  for (const a of accs.values()) if (a.lane.role === "subagent" && purposes.has(a.lane.key)) a.lane.purpose = purposes.get(a.lane.key);
   const lanes: FlowLane[] = order.map((k) => accs.get(k)!).sort((a, b) => {
     if (a.lane.role !== b.lane.role) return a.lane.role === "main" ? -1 : 1;
     return a.first - b.first;

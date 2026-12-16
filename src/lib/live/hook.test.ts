@@ -21,4 +21,15 @@ describe("claude-live-hook reduce", () => {
   it("tags subagents", () => {
     expect(reduce({ session_id: "s", hook_event_name: "SubagentStart", agent_type: "Explore", agent_id: "a1" }, "/p")).toMatchObject({ kind: "subagent_start", agent: "Explore", agentId: "a1" });
   });
+  it("keeps a spawn's short description and the id it started, but never the prompt", () => {
+    const out = reduce({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Agent",
+      tool_input: { description: "Build the flow model\n  with   extra   space", subagent_type: "general-purpose", prompt: "SECRET PROMPT: do the thing" },
+      tool_response: "Async agent launched successfully.\nagentId: ae2bc4f6f32c0d340 (internal ID)" }, "/p");
+    expect(out).toMatchObject({ tool: "Agent", op: "other", label: "Build the flow model with extra space", spawns: "ae2bc4f6f32c0d340" });
+    expect(JSON.stringify(out)).not.toContain("SECRET");
+  });
+  it("caps a label at 80 characters and sends the skill's name for a Skill call", () => {
+    expect((reduce({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { description: "x".repeat(300) } }, "/p")?.label as string).length).toBe(80);
+    expect(reduce({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Skill", agent_id: "a1", agent_type: "general-purpose", tool_input: { skill: "vercel:deploy", args: "prod" } }, "/p")).toMatchObject({ tool: "Skill", label: "vercel:deploy", agentId: "a1" });
+  });
 });

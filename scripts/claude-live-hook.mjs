@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // L0: Claude Code hook -> sw-digital-twin live feed. Zero dependencies. Reads ONE hook payload on stdin, reduces it
-// to { session, kind, agent, tool, op, path } (never file contents, prompts or tool output) and POSTs it.
+// to { session, kind, agent, tool, op, path, label?, spawns? } (never file contents, prompts or tool output) and POSTs it.
+// `label` is only ever a short description the caller gave a subagent, or a skill's name: one line, 80 characters, never the prompt.
 // It must never slow down or break Claude: short timeout, every failure swallowed, always exits 0.
 //
 // Config (env wins over the file): TWIN_URL, TWIN_REPO ("owner/name"), TWIN_TOKEN, or ~/.sw-twin-live.json
@@ -10,6 +11,13 @@ import { homedir } from "node:os";
 import { join, relative, isAbsolute, sep } from "node:path";
 
 const OPS = { Read: "read", Glob: "read", Grep: "read", Write: "write", Edit: "edit", MultiEdit: "edit", NotebookEdit: "edit", Bash: "run" };
+
+const oneLine = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "");
+/** The id of the subagent a spawn call started, as the tool's result states it ("agentId: abc123"). */
+function spawnedId(resp) {
+  const text = typeof resp === "string" ? resp : JSON.stringify(resp ?? "");
+  return /agentId:?\s*"?([A-Za-z0-9_-]{6,80})/.exec(text)?.[1];
+}
 
 export function reduce(p, projectDir) {
   const session = String(p.session_id ?? "").slice(0, 80);
@@ -31,7 +39,14 @@ export function reduce(p, projectDir) {
         // outside the project: say nothing about it rather than leak an unrelated path
         if (rel && !rel.startsWith("..") && !isAbsolute(rel)) path = rel.split(sep).join("/");
       }
-      return { session, kind: "tool", agent: agent ?? "main", agentId, tool, op: OPS[tool] ?? "other", path };
+      const ev = { session, kind: "tool", agent: agent ?? "main", agentId, tool, op: OPS[tool] ?? "other", path };
+      if (tool === "Agent" || tool === "Task") { // a spawn: keep the description (3-5 words by convention), never the prompt
+        const label = oneLine(p.tool_input?.description);
+        if (label) ev.label = label;
+        const id = spawnedId(p.tool_response);
+        if (id) ev.spawns = id;
+      } else if (tool === "Skill") { const label = oneLine(p.tool_input?.skill); if (label) ev.label = label; }
+      return ev;
     }
     default: return null;
   }

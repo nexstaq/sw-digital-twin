@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { cleanPath, draftBlocks, draftMarks, liveMarks, withDrafts, rosterFrom, type LiveEvent } from "./events";
+import { cleanLabel, cleanPath, draftBlocks, draftMarks, liveMarks, LiveEventInput, purposesOf, withDrafts, rosterFrom, type LiveEvent } from "./events";
 import { pushLive, liveEvents, resetLive } from "./store";
 import type { TwinGraph } from "@/lib/graph/types";
 
@@ -86,5 +86,21 @@ describe("draftBlocks (L1)", () => {
     expect(g.nodes.at(-1)).toMatchObject({ id: "draft:tools", state: "unknown", evidence: [] });
     expect(draftMarks(drafts, 60_000, now).get("draft:tools")).toEqual({ verdict: "working", age: 0.5 });
     expect(withDrafts(graph, [])).toBe(graph);
+  });
+});
+
+describe("subagent purpose (traceability)", () => {
+  const spawn = (ts: number, id: string, label: string): LiveEvent => ({ seq: ts, ts, session: "s", kind: "tool", agent: "main", tool: "Agent", op: "other", label, spawns: id });
+  const act = (ts: number, id: string): LiveEvent => ({ seq: ts, ts, session: "s", kind: "tool", agent: "general-purpose", agentId: id, tool: "Edit", op: "edit", path: "src/a.ts" });
+  it("ties each spawn's description to its own subagent, even for two of the same type", () => {
+    const rows = rosterFrom([spawn(1, "a1", "Build the model"), spawn(2, "a2", "Build the panel"), act(3, "a1"), act(4, "a2")], 5);
+    expect(rows.filter((r) => r.name === "general-purpose").map((r) => [r.key.split(":")[1], r.purpose]).sort()).toEqual([["a1", "Build the model"], ["a2", "Build the panel"]]);
+    expect(purposesOf([spawn(1, "a1", "x")]).get("a1")).toBe("x");
+  });
+  it("cleans a label to one short line, and the schema accepts label and spawns", () => {
+    expect(cleanLabel("a\n\tb   c")).toBe("a b c");
+    expect(cleanLabel("   ")).toBeUndefined();
+    const ok = LiveEventInput.parse({ session: "s", kind: "tool", tool: "Agent", label: "Build\nit", spawns: "a1" });
+    expect(ok.label).toBe("Build it");
   });
 });

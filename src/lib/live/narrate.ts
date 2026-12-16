@@ -49,15 +49,15 @@ export function nowLine(roster: readonly AgentRow[]): string | null {
   return parts.join(" · ") + (working.length > 3 ? ` · +${working.length - 3} more` : "");
 }
 
-export interface RosterGroup { name: string; state: AgentRow["state"]; count: number; lastPath?: string; lastTool?: string; edits: number }
+export interface RosterGroup { name: string; purpose?: string; state: AgentRow["state"]; count: number; lastPath?: string; lastTool?: string; edits: number }
 /** One row per (name, state): five finished "general-purpose" subagents read as one line, not five. Working and idle come first. */
 export function groupRoster(rows: readonly AgentRow[]): RosterGroup[] {
   const order = { working: 0, idle: 1, done: 2 } as const;
   const m = new Map<string, RosterGroup>();
   for (const r of rows) {
-    const k = `${r.name}\u0000${r.state}`;
+    const k = `${r.name}\u0000${r.state}\u0000${r.purpose ?? ""}`;
     const cur = m.get(k);
-    if (!cur) m.set(k, { name: r.name, state: r.state, count: 1, lastPath: r.lastPath, lastTool: r.lastTool, edits: r.edits });
+    if (!cur) m.set(k, { name: r.name, ...(r.purpose ? { purpose: r.purpose } : {}), state: r.state, count: 1, lastPath: r.lastPath, lastTool: r.lastTool, edits: r.edits });
     else { cur.count++; cur.edits += r.edits; }
   }
   return [...m.values()].sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));

@@ -7,6 +7,10 @@ export interface FlowLane {
   /** what to call it, and what agentColor() colours it by */
   name: string;
   role: "main" | "subagent";
+  /** what a subagent was started to do, in its caller's own few words (the spawn call's description); traceability for the lane */
+  purpose?: string;
+  /** skills this agent invoked, in order of first use */
+  skills?: string[];
   /** when the lane's agent first and last acted (or, for a subagent, started and stopped) */
   start: number;
   end: number;

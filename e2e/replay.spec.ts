@@ -84,10 +84,13 @@ test("the build flow gives two parallel subagents of the same type their own lan
 
   const s = "par-1";
   await post(request, secret, { session: s, kind: "session_start" });
+  await post(request, secret, { session: s, kind: "tool", tool: "Agent", op: "other", label: "Build the orders model", spawns: "a1" });
+  await post(request, secret, { session: s, kind: "tool", tool: "Agent", op: "other", label: "Build the orders panel", spawns: "a2" });
   await post(request, secret, { session: s, kind: "subagent_start", agent: "general-purpose", agentId: "a1" });
   await post(request, secret, { session: s, kind: "subagent_start", agent: "general-purpose", agentId: "a2" });
   await post(request, secret, { session: s, kind: "tool", agent: "general-purpose", agentId: "a1", tool: "Write", op: "write", path: "app/api/orders/route.ts" });
   await post(request, secret, { session: s, kind: "tool", agent: "general-purpose", agentId: "a2", tool: "Edit", op: "edit", path: "app/api/orders/route.ts" });
+  await post(request, secret, { session: s, kind: "tool", agent: "general-purpose", agentId: "a2", tool: "Skill", op: "other", label: "vercel:deploy" });
   await post(request, secret, { session: s, kind: "tool", tool: "Edit", op: "edit", path: "app/api/orders/route.ts" });
   await post(request, secret, { session: s, kind: "subagent_stop", agent: "general-purpose", agentId: "a1" });
   await post(request, secret, { session: s, kind: "subagent_stop", agent: "general-purpose", agentId: "a2" });
@@ -101,4 +104,9 @@ test("the build flow gives two parallel subagents of the same type their own lan
   await expect(flow.getByRole("group", { name: "main lane" })).toBeVisible();
   await expect(flow.getByRole("group", { name: "general-purpose lane" })).toHaveCount(2); // same type, two lanes
   await expect(page.getByText(/3 agents · 3 writes/)).toBeVisible();
+  // traceability: each lane says what its subagent was started to do (tied by id, so same-type lanes are told apart), and which skill it used
+  await expect(flow.getByRole("group", { name: "general-purpose lane" }).first()).toBeVisible();
+  await expect(flow.getByText("Build the orders model")).toBeVisible();
+  await expect(flow.getByText("Build the orders panel")).toBeVisible();
+  await expect(flow.getByText("skill · vercel:deploy")).toBeVisible();
 });

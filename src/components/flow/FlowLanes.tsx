@@ -3,8 +3,8 @@
 import { agentColor } from "@/lib/provenance/provenance";
 import type { FlowMark, FlowModel } from "@/lib/flow/types";
 
-const LANE_H = 28;
-const GUTTER = "7rem";
+const LANE_H = 38;
+const GUTTER = "13rem";
 const AXIS_H = 18;
 const PLOT_PX = 600; // nominal width used only to estimate pixel spacing for stacking
 const MIN_GAP_PX = 6;
@@ -192,15 +192,19 @@ export function FlowLanes({
               key={lane.key}
               className="flex items-center gap-1.5 truncate px-2"
               style={{ position: "absolute", top: i * LANE_H, height: LANE_H, width: "100%" }}
-              title={lane.role === "subagent" ? `${lane.name} (Subagent)` : lane.name}
+              title={[lane.role === "subagent" ? `${lane.name} (subagent)` : lane.name, lane.purpose && `Started to: ${lane.purpose}`, lane.skills?.length && `Skills used: ${lane.skills.join(", ")}`].filter(Boolean).join("\n")}
             >
               <span
                 aria-hidden
                 className={`size-1.5 shrink-0 rounded-full ${lane.active ? "pulse-ring" : ""}`}
                 style={{ background: agentColor(lane.name), opacity: lane.active ? 1 : 0.5 }}
               />
-              <span className="truncate font-mono text-[11px]" style={{ color: agentColor(lane.name) }}>
-                {lane.role === "main" ? "main" : lane.name}
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate font-mono text-[11px]" style={{ color: agentColor(lane.name) }}>
+                  {lane.role === "main" ? "main" : lane.name}
+                </span>
+                {lane.purpose && <span className="block truncate text-[10px] text-ink-dim">{lane.purpose}</span>}
+                {lane.skills?.length ? <span className="block truncate text-[9.5px] text-ink-faint">skill · {lane.skills.join(", ")}</span> : null}
               </span>
             </div>
           ))}

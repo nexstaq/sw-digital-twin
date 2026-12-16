@@ -19,12 +19,15 @@ export function LiveAgentsPanel({ roster, connected, ghost }: { roster: AgentRow
       ) : (
         <ul className="mt-1.5 space-y-1">
           {groupRoster(roster).slice(0, 8).map((a) => (
-            <li key={`${a.name}:${a.state}`} className="flex items-center gap-1.5">
+            <li key={`${a.name}:${a.state}:${a.purpose ?? ""}`}>
+              <div className="flex items-center gap-1.5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[a.state]}`} aria-hidden />
               <Bot size={11} className="shrink-0" style={{ color: agentColor(a.name) }} aria-hidden />
               <span className="shrink-0 font-medium" style={{ color: agentColor(a.name) }}>{a.name}{a.count > 1 ? ` ×${a.count}` : ""}</span>
               <span className="shrink-0 text-ink-faint">{LABEL[a.state]}</span>
-              {a.lastPath && <span className="min-w-0 truncate font-mono text-ink-dim" title={a.lastPath}>{a.lastTool} {a.lastPath}</span>}
+              {a.lastPath && !a.purpose && <span className="min-w-0 truncate font-mono text-ink-dim" title={a.lastPath}>{a.lastTool} {a.lastPath}</span>}
+              </div>
+              {a.purpose && <div className="ml-[1.35rem] truncate text-[10.5px] text-ink-dim" title={`Started to: ${a.purpose}${a.lastPath ? `\nNow: ${a.lastTool} ${a.lastPath}` : ""}`}>{a.purpose}</div>}
             </li>
           ))}
         </ul>
