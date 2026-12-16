@@ -1,7 +1,7 @@
 import { authorizeRepo } from "@/lib/auth/viewer";
 import { nextPoke } from "@/lib/github/bus";
 import { parseRepo } from "@/lib/ingest/repo";
-import { ghostState } from "@/lib/live/refresh";
+import { ghostState, noteHead, warm } from "@/lib/live/refresh";
 import { liveEvents } from "@/lib/live/store";
 import { LIMITS, rateLimit, tooManySse } from "@/lib/security/ratelimit";
 
@@ -38,6 +38,7 @@ export async function GET(req: Request) {
       const send = (ev: unknown) => { try { controller.enqueue(enc.encode(sse(ev))); } catch { stop(); } };
       const until = Date.now() + SESSION_MS;
       try {
+        warm(repo);
         const history = liveEvents(repo);
         let last = history.at(-1)?.seq ?? 0;
         send({ type: "history", events: history });
@@ -57,6 +58,7 @@ export async function GET(req: Request) {
           woke.abort();
           abort.signal.removeEventListener("abort", onAbort);
           if (abort.signal.aborted) break;
+          void noteHead(repo); // a commit moves HEAD: the uncommitted markers should clear without waiting for the next write
           const fresh = liveEvents(repo).filter((e) => e.seq > last);
           const before = ghostVersion;
           sendGhost();

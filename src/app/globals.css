@@ -13,6 +13,8 @@
   --color-failing: #fb4b5c;
   --color-unknown: #7c8aa5;
   --color-accent: #5eb3ff;
+  /* L2: "new, not committed". Distinct from every health colour on purpose. */
+  --color-added: #b794f6;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -52,8 +54,15 @@ body {
 }
 .tile-in { animation: tile-in 0.38s cubic-bezier(.2,.8,.2,1) both; }
 .pulse-ring { animation: pulse-ring 2s ease-out infinite; }
+/* L2: a new block arrives with one violet bloom; a block an agent just touched flashes once; a new link draws in bright, then settles */
+@keyframes change-in { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-added) 70%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes change-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@keyframes edge-in { from { stroke-opacity: 1; stroke-width: 5px; } }
+.change-in { animation: change-in 1.1s ease-out 1; }
+.change-flash { animation: change-flash 0.9s ease-out 1; }
+.edge-new { animation: edge-in 1.4s ease-out 1; }
 .edge-flicker { animation: flicker 1.3s steps(1) infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-ring, .edge-flicker, .tile-in { animation: none; }
+  .pulse-ring, .edge-flicker, .tile-in, .change-in, .change-flash, .edge-new { animation: none; }
 }

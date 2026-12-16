@@ -1,6 +1,6 @@
 import { poke } from "@/lib/github/bus";
 import { diffGraphs, EMPTY_GHOST, type Ghost } from "./ghost";
-import { analyzeLocal, localDirFor } from "./local";
+import { analyzeHead, analyzeWorkingTree, headSha, localDirFor } from "./local";
 import type { TwinGraph } from "@/lib/graph/types";
 
 /**
@@ -11,7 +11,7 @@ import type { TwinGraph } from "@/lib/graph/types";
 export interface GhostState { ghost: Ghost; version: number; enabled: boolean; error?: string; updatedAt?: number }
 
 const DEBOUNCE_MS = 1_500;
-interface Slot { baseline?: TwinGraph; state: GhostState; timer?: ReturnType<typeof setTimeout>; running?: boolean; again?: boolean }
+interface Slot { baseline?: TwinGraph; baselineSha?: string | null; state: GhostState; timer?: ReturnType<typeof setTimeout>; running?: boolean; again?: boolean }
 const g = globalThis as unknown as { __twinGhost?: Map<string, Slot> };
 const slots: Map<string, Slot> = (g.__twinGhost ??= new Map());
 
@@ -25,15 +25,23 @@ const slot = (repo: string): Slot => {
 export const ghostState = (repo: string): GhostState => slot(repo).state;
 export const localModeEnabled = (repo: string) => localDirFor(repo) !== null;
 
+/**
+ * The baseline is what is COMMITTED (git HEAD), re-taken whenever HEAD moves, so a ghost means "in the working tree,
+ * not in a commit" and clears itself on commit. Outside a git checkout it falls back to "the tree when the first
+ * session started".
+ */
 async function run(repo: string, s: Slot, mode: "baseline" | "diff") {
   const key = repo.toLowerCase();
   const dir = localDirFor(key);
   if (!dir) return;
   s.running = true;
   try {
-    const graph = await analyzeLocal(dir, key);
-    if (mode === "baseline" || !s.baseline) { s.baseline = graph; s.state = { ...s.state, enabled: true, ghost: EMPTY_GHOST, error: undefined, version: s.state.version + 1, updatedAt: Date.now() }; }
-    else s.state = { ...s.state, enabled: true, ghost: diffGraphs(s.baseline, graph), error: undefined, version: s.state.version + 1, updatedAt: Date.now() };
+    const head = await headSha(dir);
+    const current = await analyzeWorkingTree(dir, key);
+    if (head) {
+      if (!s.baseline || s.baselineSha !== head) { s.baseline = await analyzeHead(dir, key); s.baselineSha = head; }
+    } else if (mode === "baseline" || !s.baseline) { s.baseline = current; s.baselineSha = null; }
+    s.state = { ...s.state, enabled: true, ghost: diffGraphs(s.baseline, current), error: undefined, version: s.state.version + 1, updatedAt: Date.now() };
   } catch (e) {
     s.state = { ...s.state, enabled: true, error: e instanceof Error ? e.message : "The local analysis failed.", version: s.state.version + 1 };
   } finally {
@@ -49,11 +57,29 @@ function schedule(repo: string, s: Slot, mode: "baseline" | "diff") {
   s.timer = setTimeout(() => void run(repo, s, mode), mode === "baseline" ? 0 : DEBOUNCE_MS);
 }
 
-/** A session began: take the baseline now, before it has changed anything. Only when no other session is mid-flight, so a second window cannot erase the first one's ghosts. */
+/** A session began: make sure there is a baseline and a current ghost. (With git, the baseline is HEAD and does not depend on sessions.) */
 export function noteSessionStart(repo: string, othersActive: boolean) {
   if (!localModeEnabled(repo)) return;
   const s = slot(repo);
   if (!s.baseline || !othersActive) schedule(repo, s, "baseline");
+  else schedule(repo, s, "diff");
+}
+
+/** The stream just opened (e.g. after a server restart): take a first reading so the map does not wait for the next write. */
+export function warm(repo: string) {
+  if (!localModeEnabled(repo)) return;
+  const s = slot(repo);
+  if (!s.baseline && !s.running) schedule(repo, s, "baseline");
+}
+
+/** Cheap check, safe to call often (the stream calls it on every poll): has HEAD moved (a commit, a checkout) since the last analysis? */
+export async function noteHead(repo: string) {
+  const dir = localDirFor(repo);
+  if (!dir) return;
+  const s = slot(repo);
+  if (s.running || !s.baseline) return;
+  const head = await headSha(dir);
+  if (head && head !== s.baselineSha) schedule(repo, s, "diff");
 }
 
 const SHELL_COOLDOWN_MS = 10_000;

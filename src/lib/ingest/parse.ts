@@ -35,6 +35,8 @@ export async function createParsers() {
       if (!p) { p = new Parser(); p.setLanguage(langs[lang]); cache.set(lang, p); }
       return p.parse(source);
     },
+    /** Frees the parsers' WASM memory. Callers must also `tree.delete()` each tree they are done with. */
+    dispose() { for (const p of cache.values()) p.delete(); cache.clear(); },
   };
 }
 

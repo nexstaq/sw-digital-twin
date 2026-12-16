@@ -8,6 +8,9 @@ export type Lens = "overview" | "flow" | "ops" | "risk" | "tour" | "simulate";
 interface TwinState {
   path: string[];
   selectedId: string | null;
+  /** L2: a block the camera should centre on once its level has been laid out (set by "jump to", cleared when done) */
+  focusId: string | null;
+  setFocus: (id: string | null) => void;
   lens: Lens;
   /** hours ago; 0 = live */
   scrub: number;
@@ -37,6 +40,8 @@ interface TwinState {
 export const useTwin = create<TwinState>((set) => ({
   path: [],
   selectedId: null,
+  focusId: null,
+  setFocus: (focusId) => set({ focusId }),
   lens: "ops",
   scrub: 0,
   tourStep: 0,

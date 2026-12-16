@@ -155,8 +155,10 @@ export const codeDetector: Detector = {
           }
         }
       }
+      tree.delete(); // WASM memory is not garbage collected: a long-lived server that re-analyses (live mode) would otherwise run out and abort
       routesByPkg.set(pid, routes);
     }
+    parsers.dispose();
 
     // ---- turn findings into L1/L2 nodes ----
     for (const [pid, all] of routesByPkg) {

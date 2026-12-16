@@ -5,6 +5,7 @@ import {
   Bot, Boxes, Cloud, Database, FileCode2, Globe, Layers, ListOrdered, Package, Play, ChevronRight, type LucideIcon,
 } from "lucide-react";
 import type { NodeKind, TwinNode } from "@/lib/graph/types";
+import type { NodeChange } from "@/lib/live/changes";
 import type { OverlayMark } from "@/lib/security/overlay";
 import { Sparkline, StatusRing, STATUS, useStatusLabel } from "./status";
 
@@ -17,6 +18,31 @@ const VERDICT_LABEL: Record<OverlayMark["verdict"], string> = { clean: "clean", 
  * prefers-reduced-motion (globals.css); what is left — a static ring at full opacity — still carries the same
  * information without the animation, never just a dimmer glow.
  */
+const short = (t: string, n = 24) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+
+/**
+ * L2: the change vocabulary, one set of colours everywhere (and none of them a health colour): violet = new (not
+ * committed), blue = edited. A block says what is NEW inside it by name when there is one thing, by count otherwise.
+ */
+function ChangeChips({ node, change }: { node: TwinNode; change?: NodeChange }) {
+  const chips: { key: string; tone: "added" | "edited"; text: string; title: string }[] = [];
+  if (node.provisional) chips.push({ key: "new", tone: "added", text: "new · not committed", title: "In your working tree only. Not committed or scanned yet." });
+  else if (change) {
+    if (change.added.length) chips.push({ key: "add", tone: "added", text: change.added.length === 1 ? `+ ${short(change.added[0])}` : `+${change.added.length} new inside`, title: `New, not committed, inside this block: ${change.added.join(", ")}. Open it, or use the change list, to jump there.` });
+    if (change.selfFiles) chips.push({ key: "self", tone: "edited", text: `edited · ${change.selfFiles} file${change.selfFiles === 1 ? "" : "s"}`, title: "An agent wrote to this block recently." });
+    else if (change.edited) chips.push({ key: "ed", tone: "edited", text: `~${change.edited} edited inside`, title: "An agent wrote to blocks inside this one recently." });
+    if (!change.added.length && change.links) chips.push({ key: "ln", tone: "added", text: `+${change.links} link${change.links === 1 ? "" : "s"}`, title: "New, uncommitted links inside this block." });
+  }
+  if (!chips.length) return null;
+  return (
+    <div className="pointer-events-none absolute -top-2.5 left-1.5 right-1.5 flex flex-wrap gap-1">
+      {chips.map((c) => (
+        <span key={c.key} title={c.title} className="max-w-full truncate rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide text-void" style={{ backgroundColor: c.tone === "added" ? "var(--color-added)" : "var(--color-accent)" }}>{c.text}</span>
+      ))}
+    </div>
+  );
+}
+
 function ActivityBadge({ mark }: { mark: OverlayMark }) {
   const color = VERDICT_COLOR[mark.verdict];
   return (
@@ -53,18 +79,18 @@ interface ViewProps {
   subtitle?: string;
   /** an agent touched this block recently (Z4) */
   activity?: OverlayMark;
-  /** how many uncommitted (provisional) blocks sit somewhere inside this one */
-  newInside?: number;
+  /** what changed at or below this block (L2) */
+  change?: NodeChange;
 }
 
 /** Pure presentational tile, usable outside React Flow. */
-export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, newInside }: ViewProps) {
+export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, change }: ViewProps) {
   const s = STATUS[node.state];
   const statusLabel = useStatusLabel();
   const Icon = KIND_ICON[node.kind];
   return (
     <div
-      className={`relative rounded-xl border bg-surface/95 px-3.5 py-3 backdrop-blur transition-[opacity,box-shadow,transform] duration-300 ${node.provisional ? "border-dashed border-accent/80" : impacted ? "border-failing/80" : s.border} ${selected ? "scale-[1.03]" : ""}`}
+      className={`relative rounded-xl border bg-surface/95 px-3.5 py-3 backdrop-blur transition-[opacity,box-shadow,transform] duration-300 ${node.provisional ? "border-dashed border-added/80 change-in" : impacted ? "border-failing/80" : s.border} ${selected ? "scale-[1.03]" : ""} ${activity && activity.age < 0.2 ? "change-flash" : ""}`}
       style={{
         width: TILE_W,
         height: TILE_H,
@@ -75,8 +101,7 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
       }}
     >
       {activity && <ActivityBadge mark={activity} />}
-      {!node.provisional && !!newInside && <span className="absolute -left-1 -top-2.5 rounded-full bg-accent px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-void" title="Uncommitted work inside this block. Open it to see.">+{newInside} new inside</span>}
-      {node.provisional && <span className="absolute -left-1 -top-2.5 rounded-full bg-accent px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-void">new · not committed</span>}
+      <ChangeChips node={node} change={change} />
       <div className="flex items-start gap-2.5">
         <StatusRing status={node.state} label={statusLabel(node.state)} />
         <div className="min-w-0 flex-1">
@@ -105,13 +130,13 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
   );
 }
 
-export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; newInside?: number }, "tile">;
+export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; change?: NodeChange }, "tile">;
 
 export function TileNodeComponent({ data, selected }: NodeProps<TileNode>) {
   return (
     <div className="tile-in">
       <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
-      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} newInside={data.newInside} selected={selected} />
+      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} change={data.change} selected={selected} />
       <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
     </div>
   );

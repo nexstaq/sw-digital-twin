@@ -1,16 +1,39 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { explainVerdict } from "@/lib/graph/verdict";
 import type { TwinEdge, TwinGraph, TwinNode } from "@/lib/graph/types";
 import { diffGraphs, mergeGhosts, withoutGhosts } from "./ghost";
 import { analyzeLocal, localDirFor } from "./local";
-import { ghostState, noteSessionStart, noteWrite, resetGhosts } from "./refresh";
+import { execFileSync } from "node:child_process";
+import { ghostState, noteHead, noteSessionStart, noteWrite, resetGhosts } from "./refresh";
 
 const node = (id: string, o: Partial<TwinNode> = {}): TwinNode => ({ id, level: 0, kind: "package", label: id, summary: "", state: "nominal", score: 1, spark: [], reasons: [], evidence: [{ path: `${id}/x.ts` }], criticality: 2, ...o });
 const edge = (from: string, to: string, kind: TwinEdge["kind"] = "calls"): TwinEdge => ({ id: `${from}>${to}`, from, to, kind, throughput: 0.5, errorRate: 0 });
 const graph = (nodes: TwinNode[], edges: TwinEdge[] = []): TwinGraph => ({ repo: "o/r", nodes, edges, deploys: [] });
+
+// counts every parse tree the real parsers hand out, and every one that gets freed (see the "frees every parse tree" test)
+const trees = vi.hoisted(() => ({ created: 0, freed: 0 }));
+vi.mock("@/lib/ingest/parse", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/ingest/parse")>();
+  return {
+    ...real,
+    createParsers: async () => {
+      const p = await real.createParsers();
+      return {
+        ...p,
+        parse: (lang: Parameters<typeof p.parse>[0], src: string) => {
+          const t = p.parse(lang, src);
+          trees.created++;
+          const del = t.delete.bind(t);
+          t.delete = () => { trees.freed++; del(); };
+          return t;
+        },
+      };
+    },
+  };
+});
 
 describe("diffGraphs", () => {
   it("reports only what was added or removed, comparing edges by endpoints and kind", () => {
@@ -81,6 +104,33 @@ describe("local analysis end to end", () => {
     expect(d.edges.length).toBeGreaterThan(0);
   }, 30_000);
 
+  it("in a git checkout the baseline is HEAD: an uncommitted file is a ghost, and a commit clears it without any new write", async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "twin-local-"));
+    const git = (...a: string[]) => execFileSync("git", ["-C", dir!, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { stdio: "pipe" });
+    git("init", "-q");
+    await put("package.json", JSON.stringify({ name: "app", dependencies: { next: "1" } }));
+    await put("app/page.tsx", "export default function P() { return null }\n");
+    // committed work that predates any session must NOT be a ghost
+    await put("app/api/old/route.ts", "export async function GET() { return new Response('ok') }\n");
+    await put(".gitignore", "build/\n");
+    git("add", "-A"); git("commit", "-q", "-m", "base");
+    // ignored build output is not "your work": it must never read as new
+    await put("build/app/api/junk/route.ts", "export async function GET() { return new Response('ok') }\n");
+    process.env.TWIN_LOCAL_REPO = `o/r=${dir}`;
+    const until = async (f: () => boolean) => { for (let i = 0; i < 150 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); };
+    noteSessionStart("o/r", false);
+    await until(() => ghostState("o/r").version >= 1);
+    expect(ghostState("o/r").ghost.nodes).toEqual([]);
+    await put("app/api/pay/route.ts", "export async function POST() { return new Response('ok') }\n");
+    noteWrite("o/r");
+    await until(() => ghostState("o/r").version >= 2);
+    expect(ghostState("o/r").ghost.nodes.map((n) => n.label)).toEqual(["POST /api/pay"]);
+    git("add", "-A"); git("commit", "-q", "-m", "pay");
+    await noteHead("o/r");
+    await until(() => ghostState("o/r").version >= 3);
+    expect(ghostState("o/r").ghost.nodes).toEqual([]);
+  }, 60_000);
+
   it("the refresher takes a baseline at session start, then publishes only the difference after a write", async () => {
     dir = await mkdtemp(path.join(tmpdir(), "twin-local-"));
     await put("package.json", JSON.stringify({ name: "app", dependencies: { next: "1" } }));
@@ -96,4 +146,20 @@ describe("local analysis end to end", () => {
     expect(ghostState("o/r").ghost.nodes.map((n) => n.label)).toContain("GET /api/pay");
     expect(ghostState("o/r").error).toBeUndefined();
   }, 30_000);
+});
+
+describe("repeated local analysis (live mode re-runs it on every write)", () => {
+  it("frees every parse tree it creates: WASM memory is not garbage collected, so a leak ends in Aborted() after a few runs", async () => {
+    trees.created = 0; trees.freed = 0;
+    const dir = await mkdtemp(path.join(tmpdir(), "twin-leak-"));
+    try {
+      await writeFile(path.join(dir, "package.json"), JSON.stringify({ name: "app", dependencies: {} }));
+      await mkdir(path.join(dir, "src"), { recursive: true });
+      for (let i = 0; i < 5; i++) await writeFile(path.join(dir, "src", `m${i}.ts`), 'import Stripe from "stripe";\nexport const x = 1;\n');
+      const g = await analyzeLocal(dir, "o/r");
+      expect(g.nodes.some((n) => n.kind === "external")).toBe(true);
+      expect(trees.created).toBeGreaterThanOrEqual(5);
+      expect(trees.freed).toBe(trees.created);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }, 60_000);
 });

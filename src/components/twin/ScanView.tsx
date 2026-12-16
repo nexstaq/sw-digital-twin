@@ -18,6 +18,8 @@ import { useHealthView } from "./useHealthView";
 import { useLiveActivity } from "./useLiveActivity";
 import { useLiveAgents } from "./useLiveAgents";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
+import { ChangeFeed } from "./ChangeFeed";
+import { jumpTarget } from "@/lib/live/changes";
 import { useLiveHealth, type LiveState } from "./useLiveHealth";
 import { useOverrides } from "./useOverrides";
 
@@ -64,11 +66,32 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const triageMarks = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
   const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph);
   const g = liveAgents.graph; // scanned map + the agent's uncommitted work, display only
+  // L2: fly to a block (opens every level above it, the same move the GO / NO-GO banner makes), by hand or in Follow mode
+  const jump = useCallback((id: string) => {
+    const t = jumpTarget(g, id);
+    if (!t) return;
+    const tw = useTwin.getState();
+    tw.setHighlight(null); tw.setPath(t.path); tw.select(t.select); tw.setFocus(t.select);
+  }, [g]);
+  const jumpRef = useRef(jump);
+  useEffect(() => { jumpRef.current = jump; }, [jump]);
+  const [follow, setFollow] = useState(false);
+  const newest = liveAgents.feed.find((e) => e.ts > 0);
+  const newestKey = newest ? `${newest.id}:${newest.ts}` : "";
+  const followedKey = useRef("");
+  const lastJumpAt = useRef(0);
+  useEffect(() => {
+    if (!follow) { followedKey.current = ""; return; }
+    if (!newest || newestKey === followedKey.current) return;
+    // at most one move every 2.5 s, so a burst of edits glides instead of whipping around; the last one always lands
+    const t = setTimeout(() => { followedKey.current = newestKey; lastJumpAt.current = Date.now(); jumpRef.current(newest.nodeId); }, Math.max(0, lastJumpAt.current + 2_500 - Date.now()));
+    return () => clearTimeout(t);
+  }, [follow, newest, newestKey]);
   // an agent editing a block right now outranks what a past push said about it
   const activity = useMemo(() => new Map([...triageMarks, ...liveAgents.marks]), [triageMarks, liveAgents.marks]);
   return (
     <div className="relative">
-      <Canvas graph={g} incident={incident} anchor={anchor} activity={activity}
+      <Canvas graph={g} incident={incident} anchor={anchor} activity={activity} changes={liveAgents.changes}
         nodeEditor={canEdit ? (node) => node.provisional ? null : <NodeEditor key={node.id} node={node} current={overrides[node.id]} onSave={(o) => void edit(node.id, o)} error={editError} /> : undefined}
         headerExtra={<>{canEdit && <a href={`/security?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ShieldCheck size={13} aria-hidden /> Security</a>}{canEdit && <a href={`/triage?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><ListOrdered size={13} aria-hidden /> Triage</a>}{canEdit && <a href={`/settings?repo=${encodeURIComponent(repo)}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/80 px-2.5 py-1.5 text-xs text-ink-dim hover:text-ink"><Settings size={13} aria-hidden /> Access</a>}{canEdit && <HiddenPanel scanned={scanned} overrides={overrides} onEdit={(id, o) => void edit(id, o)} />}{canEdit && <SharePanel repo={repo} />}<SourcesPanel status={status} proposals={proposals} graph={graph} onConfirm={confirm} onForget={forget} shared={shared} /><SessionButton /></>} />
       <div className="pointer-events-none absolute left-4 top-[7.2rem] z-10 w-72 rounded-xl border border-line bg-surface/90 p-3 text-xs backdrop-blur">
@@ -81,6 +104,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && warnings.map((w) => <div key={w} className="mt-1.5 flex gap-1.5 text-degraded"><TriangleAlert size={12} className="mt-0.5 shrink-0" />{w}</div>)}
         {!running && <div className="mt-2"><LiveDot live={live} /></div>}
         {!running && canEdit && <LiveAgentsPanel roster={liveAgents.roster} connected={liveAgents.connected} ghost={liveAgents.ghost} />}
+        {!running && canEdit && <ChangeFeed feed={liveAgents.feed} onJump={jump} follow={follow} onFollow={setFollow} />}
         {!running && canEdit && <div className="pointer-events-auto"><ActivityWindowPicker minutes={activityWindow} onChange={setAndSaveWindow} /></div>}
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>

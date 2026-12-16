@@ -17,7 +17,7 @@ export function useReducedMotion() {
 export function EdgeGlyph({ path, throughput, errorRate, id, faded = false, provisional = false }: { path: string; throughput: number; errorRate: number; id: string; faded?: boolean; provisional?: boolean }) {
   const reduced = useReducedMotion();
   const bad = errorRate > 0.05;
-  const color = bad ? "var(--color-failing)" : "var(--color-accent)";
+  const color = bad ? "var(--color-failing)" : provisional ? "var(--color-added)" : "var(--color-accent)";
   const count = 1 + Math.round(throughput * 3);
   const dur = 4.2 - throughput * 2.6;
   return (
@@ -25,7 +25,7 @@ export function EdgeGlyph({ path, throughput, errorRate, id, faded = false, prov
       <BaseEdge
         id={id}
         path={path}
-        className={bad && !reduced ? "edge-flicker" : undefined}
+        className={bad && !reduced ? "edge-flicker" : provisional ? "edge-new" : undefined}
         style={{ stroke: color, opacity: faded ? 0.12 : 1, transition: "opacity .2s", strokeOpacity: bad ? 0.7 : 0.3, strokeWidth: 1.5 + throughput * 1.5, strokeDasharray: bad ? "6 4" : provisional ? "3 5" : undefined }}
       />
       {!reduced && !faded &&

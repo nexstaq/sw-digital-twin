@@ -12,6 +12,7 @@ import { displayName } from "@/lib/graph/display";
 import { dimmedIds, tileSubtitle } from "@/lib/graph/lens";
 import { ancestry } from "@/lib/graph/nav";
 import { useTwin } from "@/lib/store";
+import type { NodeChange } from "@/lib/live/changes";
 import { AnimatedEdge, useReducedMotion, type FlowEdge } from "./AnimatedEdge";
 import type { ReactNode } from "react";
 import type { Incident } from "@/lib/health/incident";
@@ -37,9 +38,9 @@ const getElk = () => (elkPromise ??= import("elkjs/lib/elk.bundled.js").then((m)
 /** zooming in past this over a node with children opens it */
 const AUTO_DRILL_ZOOM = 1.5;
 
-interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark> }
+interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange> }
 
-function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity }: { graph: TwinGraph } & ViewProps) {
+function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes }: { graph: TwinGraph } & ViewProps) {
   const { path, selectedId, lens, drill, upTo, select, setPath, setLens, tourStep, highlight, setHighlight, setPalette, replay, setReplay, setScrub } = useTwin();
   // In the Simulate lens the map shows the simulation's health; the banner, timeline and everything else keep using the real one.
   const simOverlay = useTwin((s) => s.simOverlay);
@@ -173,6 +174,19 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
     rf.fitView({ nodes: [{ id: tourNodeId }], padding: 1.6, maxZoom: 1.25, duration: reduced ? 0 : 800 });
   }, [touring, tourNodeId, laid.nodes, rf, reduced]);
 
+  // L2 "jump to": once the target's level is laid out, centre the camera on it (after the level's own fit-to-view, which would otherwise win)
+  const focusId = useTwin((s) => s.focusId);
+  useEffect(() => {
+    if (!focusId || !laid.nodes.some((n) => n.id === focusId)) return;
+    let cancelled = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (cancelled) return;
+      rf.fitView({ nodes: [{ id: focusId }], padding: 1.6, maxZoom: 1.2, duration: reduced ? 0 : 600 });
+      useTwin.getState().setFocus(null);
+    }));
+    return () => { cancelled = true; };
+  }, [focusId, laid.nodes, rf, reduced]);
+
   useEffect(() => {
     if (!lit) return;
     const hit = laid.nodes.filter((n) => lit.has(n.id));
@@ -189,12 +203,6 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const lensDim = useMemo(() => dimmedIds(laid.nodes.map((n) => nodeById(graph, n.id) ?? n.data.node), lens), [laid.nodes, graph, lens]);
   // a touched block's glow is also visible from any ancestor that is open right now, the same way "impact" already climbs ancestry
   const visibleActivity = useMemo(() => (activity?.size ? propagateToAncestors(activity, (id) => ancestry(graph, id)) : activity), [activity, graph]);
-  // L1: an uncommitted block is often two levels down; every block above it says so, for as long as it stays uncommitted
-  const newInside = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const n of graph.nodes) if (n.provisional) for (const a of ancestry(graph, n.id)) m.set(a, (m.get(a) ?? 0) + 1);
-    return m;
-  }, [graph]);
   const nodes = useMemo(
     () => laid.nodes.map((nd0) => {
       const fresh = nodeById(graph, nd0.id) ?? nd0.data.node;
@@ -209,11 +217,11 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           dim: touring ? nd.id !== tourNodeId : lit ? !lit.has(nd.id) : impact ? !inBlast : lensDim.has(nd.id),
           impacted: highlight?.mode === "impact" ? highlight.ids.includes(nd.id) : !!impact && impact.nodes.has(nd.id),
           activity: visibleActivity?.get(nd.id),
-          newInside: newInside.get(nd.id),
+          change: changes?.get(nd.id),
         },
       };
     }),
-    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity, newInside],
+    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity, changes],
   );
   const edges = useMemo(
     () => laid.edges.map((e) => {

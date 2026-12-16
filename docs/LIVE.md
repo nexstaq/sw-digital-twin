@@ -33,11 +33,17 @@ The hook has a 1.5 s timeout, swallows every error and always exits 0, so it can
 Two display-only layers sit on the map while an agent works. Both are dashed and tagged "new · not committed", can never change the GO / NO-GO verdict (`explainVerdict` ignores anything `provisional`), and are never stored, shared or alerted on.
 
 1. **Drafts** (instant, no setup): a written path in a folder no block cites yet shows a placeholder block named after the folder.
-2. **Ghosts** (a few seconds later, local mode): the app re-runs the real detectors over your working tree and diffs against a baseline taken at session start. A new route, package, datastore or external service appears as a real block, with its real links. A draft disappears once a ghost or a scan covers its folder.
+2. **Ghosts** (a few seconds later, local mode): the app re-runs the real detectors over your working tree and diffs it against **git HEAD**. A new route, package, datastore or external service appears as a real block, with its real links. A draft disappears once a ghost or a scan covers its folder.
 
-Turn local mode on by starting the dev server with `TWIN_LOCAL_REPO=owner/name=/absolute/path npm run dev` (or put the line in `.env.local`). It refuses to run on Vercel or with `NODE_ENV=production`, and reads only that one directory. Nothing leaves the machine.
+Because the baseline is HEAD, "not committed" means exactly that: it survives a server restart, and committing clears the markers on its own (the stream notices HEAD moved). Only files git tracks, or new files it would not ignore, are analysed, so build output (`.next`, test results) never reads as new. Outside a git checkout it falls back to "the tree when the first session started".
 
-How it behaves: the first session start takes the baseline (a second concurrent session does not reset it); analysis is debounced 1.5 s after a write and single-flight; a shell command re-analyses at most every 10 s. Restarting the server loses the baseline, so the next session start takes a new one.
+Turn local mode on by starting the dev server with `TWIN_LOCAL_REPO=owner/name=/absolute/path npm run dev` (or put the line in `.env.local`). It refuses to run on Vercel or with `NODE_ENV=production`, and reads only that one directory. Nothing leaves the machine. Analysis is debounced 1.5 s after a write and single-flight; a shell command re-analyses at most every 10 s.
+
+## Seeing what changed without hunting for it (L2)
+- **What's changing** (left panel): a plain-English list, newest first: "added POST /api/x · by main · 9s ago", "edited sw-digital-twin · 3 files", "linked A → B". **Click an entry** and the map opens every level above the block, selects it and centres the camera on it.
+- **Tags on blocks**, at every level: violet = new and not committed ("+ POST /api/x" when it is one thing, "+3 new inside" otherwise), blue = edited ("edited · 2 files", "~4 edited inside"). Neither colour is a health colour. They stay for as long as the work is uncommitted (edits: 10 minutes).
+- **Motion**: a new block blooms once, a block an agent just touched flashes once, a new link draws in bright and settles. All of it is off under `prefers-reduced-motion`.
+- **Follow mode** (toggle in the panel, off by default): the map flies to whatever an agent last wrote to, at most one move every 2.5 s, so a burst of edits glides and the last one always lands. Turn it off to explore freely.
 
 ## Limits (see BACKLOG)
 - **Per server instance**: fine locally; deployed across instances needs the shared queue (B2).
