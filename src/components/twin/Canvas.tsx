@@ -13,6 +13,8 @@ import { dimmedIds, tileSubtitle } from "@/lib/graph/lens";
 import { ancestry } from "@/lib/graph/nav";
 import { useTwin } from "@/lib/store";
 import type { NodeChange } from "@/lib/live/changes";
+import type { EdgeRisk } from "@/lib/security/edges";
+import { EdgeRiskCard } from "./EdgeRiskCard";
 import { AnimatedEdge, useReducedMotion, type FlowEdge } from "./AnimatedEdge";
 import type { ReactNode } from "react";
 import type { Incident } from "@/lib/health/incident";
@@ -38,9 +40,9 @@ const getElk = () => (elkPromise ??= import("elkjs/lib/elk.bundled.js").then((m)
 /** zooming in past this over a node with children opens it */
 const AUTO_DRILL_ZOOM = 1.5;
 
-interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange> }
+interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange>; /** how secure each connection is (L3); click a link for the why, and the Risk lens colours links by it */ edgeRisks?: Map<string, EdgeRisk> }
 
-function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes }: { graph: TwinGraph } & ViewProps) {
+function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes, edgeRisks }: { graph: TwinGraph } & ViewProps) {
   const { path, selectedId, lens, drill, upTo, select, setPath, setLens, tourStep, highlight, setHighlight, setPalette, replay, setReplay, setScrub } = useTwin();
   // In the Simulate lens the map shows the simulation's health; the banner, timeline and everything else keep using the real one.
   const simOverlay = useTwin((s) => s.simOverlay);
@@ -226,10 +228,12 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const edges = useMemo(
     () => laid.edges.map((e) => {
       const fresh = graph.edges.find((g) => g.id === e.id);
-      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
+      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(e.id)?.level : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
     }),
-    [laid.edges, graph.edges, impact, simulating, highlight],
+    [laid.edges, graph.edges, impact, simulating, highlight, lens, edgeRisks],
   );
+  const [edgeSel, setEdgeSel] = useState<string | null>(null);
+  const selEdgeRisk = edgeSel ? edgeRisks?.get(edgeSel) : undefined;
   const hovered = hoverId ? nodeById(graph, hoverId) : null;
 
   const selected = selectedId ? nodeById(graph, selectedId) ?? null : null;
@@ -294,7 +298,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
               c.x >= n.position.x && c.x <= n.position.x + TILE_W && c.y >= n.position.y && c.y <= n.position.y + TILE_H);
             if (hit && hit.data.childCount > 0) open(hit.id);
           }}
-          onPaneClick={() => { select(null); }}
+          onPaneClick={() => { select(null); setEdgeSel(null); }}
+          onEdgeClick={(_, e) => { select(null); setEdgeSel(e.id); }}
           proOptions={{ hideAttribution: false }}
         >
           <Background variant={BackgroundVariant.Dots} gap={28} size={1.2} color="#1a2638" />
@@ -312,6 +317,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
             return (await res.json()) as { ok: true; text: string } | { ok: false; message: string };
           }}
         />
+        {selEdgeRisk && edgeSel && !touring && !simulating && <EdgeRiskCard risk={selEdgeRisk} graph={graph} edgeId={edgeSel} onClose={() => setEdgeSel(null)} />}
         {touring && <TourPlayer graph={graph} onExit={() => setLens("overview")} />}
         {simulating && <SimulatePanel graph={realGraph} />}
         {replay && incident && anchor ? <ReplayBar graph={graph} incident={incident} anchor={anchor} /> : !simulating && <HighlightBar graph={graph} />}

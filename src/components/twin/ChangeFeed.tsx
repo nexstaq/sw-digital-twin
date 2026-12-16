@@ -2,6 +2,8 @@
 
 import { Eye, Link2, Pencil, Plus, type LucideIcon } from "lucide-react";
 import type { ChangeEntry } from "@/lib/live/changes";
+import type { EdgeRisk } from "@/lib/security/edges";
+import { LEVEL_COLOR, LEVEL_WORD } from "./EdgeRiskCard";
 
 const ICON: Record<ChangeEntry["kind"], LucideIcon> = { added: Plus, edited: Pencil, linked: Link2 };
 const VERB: Record<ChangeEntry["kind"], string> = { added: "added", edited: "edited", linked: "linked" };
@@ -16,7 +18,7 @@ function ago(ts: number, now = Date.now()): string {
  * L2: what is changing right now, in plain words, newest first. Clicking an entry flies the map to the block (opening
  * every level above it), so a change two levels down is one click away. Follow mode does that for you.
  */
-export function ChangeFeed({ feed, onJump, follow, onFollow }: { feed: ChangeEntry[]; onJump: (nodeId: string) => void; follow: boolean; onFollow: (on: boolean) => void }) {
+export function ChangeFeed({ feed, onJump, follow, onFollow, risks }: { feed: ChangeEntry[]; onJump: (nodeId: string) => void; follow: boolean; onFollow: (on: boolean) => void; risks?: Map<string, EdgeRisk> }) {
   return (
     <div className="pointer-events-auto mt-2 border-t border-line pt-2">
       <div className="flex items-center justify-between gap-2 text-ink-dim">
@@ -37,7 +39,7 @@ export function ChangeFeed({ feed, onJump, follow, onFollow }: { feed: ChangeEnt
                 <button type="button" onClick={() => onJump(e.nodeId)} title="Show on the map" className="flex w-full items-start gap-1.5 rounded-md px-1 py-1 text-left hover:bg-raised">
                   <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-void" style={{ backgroundColor: e.kind === "edited" ? "var(--color-accent)" : "var(--color-added)" }}><Icon size={10} strokeWidth={2.6} aria-hidden /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-ink"><span className="text-ink-dim">{VERB[e.kind]} </span>{e.label}</span>
+                    <span className="flex items-center gap-1.5 text-ink"><span className="min-w-0 truncate"><span className="text-ink-dim">{VERB[e.kind]} </span>{e.label}</span>{e.edgeId && risks?.get(e.edgeId) && <span className="shrink-0 rounded-full border px-1.5 text-[9.5px] font-semibold" style={{ color: LEVEL_COLOR[risks.get(e.edgeId)!.level], borderColor: LEVEL_COLOR[risks.get(e.edgeId)!.level] }} title="How secure this new link is. Click it on the map for the why.">{LEVEL_WORD[risks.get(e.edgeId)!.level]}</span>}</span>
                     <span className="block truncate text-[10.5px] text-ink-faint">{[e.agent && `by ${e.agent}`, e.files ? `${e.files} file${e.files === 1 ? "" : "s"}` : null, ago(e.ts)].filter(Boolean).join(" · ")}</span>
                   </span>
                 </button>

@@ -45,6 +45,15 @@ Turn local mode on by starting the dev server with `TWIN_LOCAL_REPO=owner/name=/
 - **Motion**: a new block blooms once, a block an agent just touched flashes once, a new link draws in bright and settles. All of it is off under `prefers-reduced-motion`.
 - **Follow mode** (toggle in the panel, off by default): the map flies to whatever an agent last wrote to, at most one move every 2.5 s, so a burst of edits glides and the last one always lands. Turn it off to explore freely.
 
+## How secure is each connection (L3)
+Every link on the map gets a rating (high / medium / low / not rated yet), computed in the browser from the map as shown plus the latest security scan (`src/lib/security/edges.ts`, maintainers only, same as the Security page). **Click a link** for a plain-English card: the score, each reason with its weight, and a "How is this rated?" list of every rule. In the **Risk lens** links are coloured by rating. A link an agent has just added is rated the moment it appears (shown as a pill in the change list).
+
+Rules (all listed in the app): public endpoints at the calling end (+15), writes with no authentication check (+30), a pipeline an outsider can trigger (+35), leaves your system for a third party (+10), reaches stored data or a queue (+10), a committed secret at either end (+20), findings at either end by worst severity (+3 to +30, the far end counts half), a vulnerable build-time dependency (+10). 45 or more is high, 20 or more medium.
+
+It never reads missing evidence as safe: with no scan, or for a link that is new and uncommitted, a low score is shown as "not rated yet" and the card says it is based on structure only. It orders attention; it never changes a finding's severity or the safety score.
+
+The map joins blocks at the top level, so a new link inside an existing pair of top-level blocks (say a new route calling a service the package already uses) merges into the link that is already drawn: you see the new block, not a new line.
+
 ## Limits (see BACKLOG)
 - **Per server instance**: fine locally; deployed across instances needs the shared queue (B2).
 - **Draft blocks (L1)**: a folder an agent writes to that no scanned node cites (at most 8, first two segments under `services/`, `packages/` etc., else the top folder) appears as a dashed-state "unknown" block with no links, glowing while the agent works, and disappears after the 2-minute window. Root-level files never make one. It is a view-only hint: it is not stored, not scanned, and has no edges until the next scan. Selecting it still opens the normal drawer, and the edit/hide controls there do nothing useful for it yet.

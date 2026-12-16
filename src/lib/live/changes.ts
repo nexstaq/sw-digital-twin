@@ -22,6 +22,8 @@ export interface ChangeEntry {
   ts: number;
   /** distinct files written (edited entries) */
   files?: number;
+  /** the link itself (linked entries), so its security rating can be shown */
+  edgeId?: string;
 }
 
 /** What a block should say about the changes at or below it. */
@@ -62,7 +64,7 @@ export function changeFeed(events: readonly LiveEvent[], graph: TwinGraph, windo
     if (!a || !b) continue;
     const anchor = b.provisional ? b : a.provisional ? a : a;
     const meta = tsOf.get(a.provisional ? a.id : b.id) ?? { ts: 0 };
-    out.push({ id: `linked:${e.id}`, kind: "linked", label: `${a.label} → ${b.label}`, nodeId: anchor.id, ...meta });
+    out.push({ id: `linked:${e.id}`, kind: "linked", label: `${a.label} → ${b.label}`, nodeId: anchor.id, edgeId: e.id, ...meta });
   }
 
   const edited = new Map<string, { files: Set<string>; ts: number; agent?: string }>();
