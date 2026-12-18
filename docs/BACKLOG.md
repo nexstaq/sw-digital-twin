@@ -111,6 +111,6 @@ Built so far: roles, layers and the Architecture lens; interaction detectors wit
 | A8a | Workspace: declaration, namespaced ids, viewer-safe read API | 3 | **Done** (docs/WORKSPACES.md); delete this row when the pilot has been tried on a deployment |
 | A8b | Cross-repo link detection (hostnames, shared packages, shared stores and topics, CI links, trace calls) with a confirm / reject / edit queue and an audit of who confirmed what | 3 | Needs a new persistence table (decisions) across the three adapters |
 | A8c | Landscape view: apps as boxes, cross-app links labelled and risk-rated, drill into one app's Architecture | 3 | UI; needs A8b |
-| A8d | OTLP **metrics** endpoint (active users as a plain count, requests, errors, latency) and the Operations panel per app | 3 | Independent of A8b/c: could be built first. Needed for "users active now" |
+| A8d2 | Operations panel grouped by application and by process step, other metrics (queue depth, signups …) and thresholds | 3 | The panel lists services as telemetry names them; active_users is the only metric accepted (docs/LIVE-OPS.md) |
 | A8e | Process view: business steps mapped to blocks across apps, live per-step metrics, blast radius | 3 | Needs A8c and A8d |
 | A8f | One live build timeline across the repos of a workspace | 3 | Reuses the live log keyed by repo |

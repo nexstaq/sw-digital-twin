@@ -44,8 +44,8 @@ export async function checkAndSendAlerts(repo: string, appOrigin: string, o: { s
   const now = o.now ?? Date.now();
   const f = o.fetch ?? fetch;
 
-  // per-link rollups (otlp-edge) describe links, not services: they never raise an alert
-  const buckets = (await store.getBuckets(repo, now - WINDOW)).filter((b) => b.source !== "otlp-edge");
+  // per-link rollups (otlp-edge) and metric peaks (otlp-metric) are not service health series: they never raise an alert
+  const buckets = (await store.getBuckets(repo, now - WINDOW)).filter((b) => b.source !== "otlp-edge" && b.source !== "otlp-metric");
   const bySeries = new Map<string, RuntimeBucket[]>();
   for (const b of buckets) { const key = `${b.source}:${b.key}`; (bySeries.get(key) ?? bySeries.set(key, []).get(key)!).push(b); }
   const current: Record<string, ReturnType<typeof runtimeHealth>> = {};

@@ -18,6 +18,14 @@ const seriesOk = (key: string, source = "otlp"): RuntimeBucket[] =>
   Array.from({ length: 12 }, (_, i) => ({ source, key, ts: NOW - (11 - i) * STEP, errors: 0.3, requests: 100, p95Ms: 40 }));
 
 describe("checkAndSendAlerts", () => {
+  it("never alerts on a metric peak either", async () => {
+    const store = memoryPersist();
+    await store.putAlertWebhook(REPO, webhook());
+    await store.putBuckets(REPO, seriesBad("shop|active_users", "otlp-metric"));
+    const f = vi.fn();
+    expect(await checkAndSendAlerts(REPO, "https://app.example.com", { store, fetch: f, now: NOW })).toEqual({ sent: 0, failed: 0 });
+    expect(f).not.toHaveBeenCalled();
+  });
   it("never alerts on per-link rollups: they describe links, not services", async () => {
     const store = memoryPersist();
     await store.putAlertWebhook(REPO, webhook());

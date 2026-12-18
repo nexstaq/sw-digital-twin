@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Bot, Waypoints, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, Bot, Gauge, Waypoints, ListOrdered, Loader2, ScanSearch, Settings, ShieldCheck, TriangleAlert } from "lucide-react";
 import { streamSse } from "@/lib/sse";
 import { applyOverrides } from "@/lib/graph/overrides";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -25,6 +25,7 @@ import { OperationsTicker } from "../broadcast/OperationsTicker";
 import { AgentLegend } from "../provenance/AgentLegend";
 import { nowLine } from "@/lib/live/narrate";
 import { FlowPanel } from "../flow/FlowPanel";
+import { OperationsPanel } from "../ops/OperationsPanel";
 import { SessionReplay } from "./SessionReplay";
 import { LiveAgentsPanel } from "./LiveAgentsPanel";
 import { ChangeFeed } from "./ChangeFeed";
@@ -77,6 +78,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
   const triageMarks = useLiveActivity(canEdit && !running, repo, activityWindow * 60_000);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [showFlow, setShowFlow] = useState(false);
+  const [showOps, setShowOps] = useState(false);
   const liveAgents = useLiveAgents(canEdit && !running, repo, healthGraph, replay);
   const g = liveAgents.graph; // scanned map + the agent's uncommitted work, display only
   // L3: how secure each connection is, on the map as shown (so a link an agent just added is rated the moment it appears)
@@ -128,8 +130,11 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && canEdit && <OperationsTicker lines={ops} onJump={jump} />}
         {!running && canEdit && (
           <div className="pointer-events-auto mt-2 border-t border-line pt-2">
-            <button type="button" onClick={() => setShowFlow((v) => !v)} aria-pressed={showFlow} className={`flex items-center gap-1.5 ${showFlow ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
+            <button type="button" onClick={() => { setShowFlow((v) => !v); setShowOps(false); }} aria-pressed={showFlow} className={`flex items-center gap-1.5 ${showFlow ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
               <Waypoints size={12} aria-hidden /> Build flow {showFlow ? "on" : "off"}
+            </button>
+            <button type="button" onClick={() => { setShowOps((v) => !v); setShowFlow(false); }} aria-pressed={showOps} className={`mt-1.5 flex items-center gap-1.5 ${showOps ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
+              <Gauge size={12} aria-hidden /> Operations {showOps ? "on" : "off"}
             </button>
           </div>
         )}
@@ -140,6 +145,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
         {!running && g.story && <div className="mt-1 text-ink-faint">{g.story.source === "ai" ? `Descriptions written by AI (${g.story.model}) and checked against the code.` : "Descriptions are auto-generated from the analysis."}</div>}
       </div>
       {!running && canEdit && <NowPill text={replay ? null : nowLine(liveAgents.roster)} />}
+      {!running && canEdit && showOps && <OperationsPanel repo={repo} onClose={() => setShowOps(false)} />}
       {!running && canEdit && showFlow && <FlowPanel events={replay ? replay.events : liveAgents.events} graph={g} cursor={replay?.t} onJump={jump} onClose={() => setShowFlow(false)} />}
     </div>
   );
