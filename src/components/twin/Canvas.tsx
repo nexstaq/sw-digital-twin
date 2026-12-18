@@ -6,6 +6,7 @@ import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, 
 import { ChevronRight, Home, Search, Zap } from "lucide-react";
 import type { TwinGraph, TwinNode } from "@/lib/graph/types";
 import { childrenOf, nodeById } from "@/lib/graph/fixture";
+import { laneLayout } from "@/lib/architecture/classify";
 import { blastRadius } from "@/lib/graph/blast";
 import { parsePath, pathSearch } from "@/lib/graph/path";
 import { displayName } from "@/lib/graph/display";
@@ -65,6 +66,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   // live health swaps `graph` for a new object every few seconds; structure-only effects read it through this ref
   const graphRef = useRef(graph);
   useEffect(() => { graphRef.current = graph; });
+  const lensRef = useRef(lens);
+  useEffect(() => { lensRef.current = lens; });
 
   // --- URL <-> zoom path (shareable views, browser back/forward) ---
   useEffect(() => {
@@ -130,8 +133,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const [laid, setLaid] = useState<{ nodes: TileNode[]; edges: FlowEdge[] }>({ nodes: [], edges: [] });
   const layoutKey = useMemo(() => {
     const ids = new Set(visible.map((v) => v.id));
-    return `${visible.map((v) => v.id).join("|")}#${graph.edges.filter((x) => ids.has(x.from) && ids.has(x.to)).map((x) => x.id).join("|")}`;
-  }, [visible, graph.edges]);
+    return `${lens === "architecture" ? "A" : "-"}${visible.map((v) => v.id).join("|")}#${graph.edges.filter((x) => ids.has(x.from) && ids.has(x.to)).map((x) => x.id).join("|")}`;
+  }, [visible, graph.edges, lens]);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,8 +142,10 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
     const visible = childrenOf(graph, parentId).sort((a, b) => (a.narrative?.order ?? 99) - (b.narrative?.order ?? 99));
     const ids = new Set(visible.map((v) => v.id));
     const es = graph.edges.filter((x) => ids.has(x.from) && ids.has(x.to));
-    getElk()
-      .then((elk) => elk.layout({
+    const arch = lensRef.current === "architecture" && visible.some((v) => v.layer);
+    const lanes = arch ? laneLayout(visible, { w: TILE_W, h: TILE_H }) : null;
+    (lanes ? Promise.resolve(null) : getElk())
+      .then((elk) => elk && elk.layout({
         id: "root",
         layoutOptions: {
           "elk.algorithm": "layered",
@@ -157,7 +162,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
         if (cancelled) return;
         setLaid({
           nodes: visible.map((v) => {
-            const p = res.children?.find((c) => c.id === v.id);
+            const p = lanes ? lanes.pos.get(v.id) : res?.children?.find((c) => c.id === v.id);
             return {
               id: v.id, type: "tile", position: { x: p?.x ?? 0, y: p?.y ?? 0 },
               // known size => xyflow never hides the node while re-measuring after a data change

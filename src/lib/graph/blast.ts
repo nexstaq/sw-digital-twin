@@ -1,7 +1,7 @@
 import type { TwinEdge } from "./types";
 
 /** Edge kinds where `from` needs `to` to work: if `to` fails, `from` suffers. */
-const DEPENDENCY: ReadonlySet<TwinEdge["kind"]> = new Set(["calls", "reads", "depends_on"]);
+const DEPENDENCY: ReadonlySet<TwinEdge["kind"]> = new Set(["calls", "reads", "depends_on", "http", "rpc", "writes"]);
 
 export interface Impact {
   nodes: Set<string>;

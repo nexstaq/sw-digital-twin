@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Highlight } from "@/lib/ask/types";
 import type { TwinGraph } from "@/lib/graph/types";
 
-export type Lens = "overview" | "flow" | "ops" | "risk" | "tour" | "simulate";
+export type Lens = "overview" | "architecture" | "flow" | "ops" | "risk" | "tour" | "simulate";
 
 interface TwinState {
   path: string[];

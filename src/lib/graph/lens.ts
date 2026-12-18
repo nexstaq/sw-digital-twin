@@ -1,5 +1,6 @@
 import type { Lens } from "@/lib/store";
 import type { TwinNode } from "./types";
+import { ROLE_LABEL } from "@/lib/architecture/classify";
 
 /**
  * Lenses are emphasis, not different data. Each decides which tiles at the current level step back.
@@ -26,6 +27,7 @@ export function dimmedIds(nodes: TwinNode[], lens: Lens): Set<string> {
 
 /** The line under a tile's name, written for the reader of the lens. */
 export function tileSubtitle(n: TwinNode, lens: Lens): string | undefined {
+  if (lens === "architecture") return n.role ? `${ROLE_LABEL[n.role]} · ${n.boundary ?? "internal"}${n.inferred ? " · inferred" : ""}` : n.summary;
   if (lens === "overview") return n.narrative?.exec ?? n.summary;
   if (lens === "ops" || lens === "simulate") return n.reasons[0] ?? (n.live ? "Running now" : undefined);
   if (lens === "risk") return n.narrative?.security;

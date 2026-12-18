@@ -39,7 +39,7 @@ export const EDGE_RULES: { id: string; weight: string; text: string }[] = [
 
 const SEV_WEIGHT: Record<Severity, number> = { critical: 30, high: 20, medium: 10, low: 3, info: 0 };
 const RISKY_PIPELINE_RULES = new Set(["GHA/pwn-request", "GHA/script-injection"]);
-const WEB = new Set<TwinEdge["kind"]>(["calls", "reads", "publishes"]);
+const WEB = new Set<TwinEdge["kind"]>(["calls", "reads", "publishes", "http", "rpc", "event", "writes", "auth"]);
 const PIPELINE = new Set<TwinEdge["kind"]>(["triggers", "deploys_to"]);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 

@@ -4,6 +4,7 @@ import { codeDetector } from "./detectors/code";
 import { infraDetector } from "./detectors/infra";
 import { packagesDetector } from "./detectors/packages";
 import { buildGraph, enrich, mergeRaw } from "./builder";
+import { annotate } from "@/lib/architecture/classify";
 import { fileCache } from "@/lib/narrate/cache";
 import { narrate, type NarrateResult } from "@/lib/narrate/narrate";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -82,7 +83,7 @@ export async function* analyzeDirectory(
       warnings.push(`${d.name}: ${e instanceof Error ? e.message : "failed"}`);
     }
     // stream the map as it grows so the UI can build it live
-    const partial = buildGraph(mergeRaw(parts), label);
+    const partial = annotate(buildGraph(mergeRaw(parts), label));
     yield { type: "graph", graph: partial, stats: stats(partial) };
   }
 
@@ -91,7 +92,7 @@ export async function* analyzeDirectory(
   const co = (await read("CODEOWNERS")) ?? (await read(".github/CODEOWNERS")) ?? (await read("docs/CODEOWNERS"));
   enrich(merged.nodes, { codeowners: co, churn: await ctx.git!.churn() });
 
-  let graph = buildGraph(merged, label);
+  let graph = annotate(buildGraph(merged, label));
   if (graph.nodes.length === 0) warnings.push("No workflows, services or infrastructure were recognised in this repository.");
   const problems = validateGraph(graph);
   if (problems.length) {

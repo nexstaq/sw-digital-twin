@@ -8,6 +8,14 @@ export const NodeKindSchema = z.enum([
   "service", "job", "package", "datastore", "queue", "external", "endpoint", "file", "env",
 ]);
 
+/** Architecture view: what a component IS in the system, independent of how it was detected. */
+export const RoleSchema = z.enum([
+  "client", "edge", "api", "service", "worker", "scheduler", "datastore", "queue", "cache",
+  "external", "identity", "observability", "pipeline", "infra", "unclassified",
+]);
+export const LayerSchema = z.enum(["clients", "edge", "services", "workers", "data", "external", "delivery"]);
+export const BoundarySchema = z.enum(["public", "internal", "third-party"]);
+
 export const EvidenceSchema = z.object({
   path: z.string().min(1),
   lines: z.string().optional(),
@@ -52,9 +60,21 @@ export const NodeSchema = z.object({
   live: z.boolean().optional(),
   /** L1: an agent's uncommitted work seen in the local working tree. Display only: never part of a verdict, a share or a stored map. */
   provisional: z.boolean().optional(),
+  /** Architecture view. All optional so graphs stored before it still parse. */
+  role: RoleSchema.optional(),
+  layer: LayerSchema.optional(),
+  boundary: BoundarySchema.optional(),
+  /** true when the role was guessed (a weak signal or the AI), not read from a clear signal */
+  inferred: z.boolean().optional(),
+  /** why the role was chosen, one line, always set with `role` */
+  roleReason: z.string().optional(),
 });
 
-export const EdgeKindSchema = z.enum(["calls", "triggers", "deploys_to", "depends_on", "publishes", "reads"]);
+export const EdgeKindSchema = z.enum([
+  "calls", "triggers", "deploys_to", "depends_on", "publishes", "reads",
+  // architecture view
+  "http", "rpc", "event", "writes", "auth",
+]);
 
 export const EdgeSchema = z.object({
   id: z.string().min(1),

@@ -53,3 +53,20 @@ test("the Ask-AI box says plainly when AI is off, rather than failing silently",
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator("aside").getByRole("alert")).toContainText(/AI|off|Set/i);
 });
+
+test("the Architecture lens places blocks by role, in layers, and says what it guessed", async ({ page }) => {
+  const problems = watchProblems(page);
+  await mapRepo(page, "acme/shop");
+  await page.getByRole("tab", { name: "Architecture" }).click();
+
+  // every block now says what it is and whether it is public, internal or third-party
+  await expect(tile(page, "CI/CD pipelines")).toContainText("Pipeline · internal");
+  const roles = await tiles(page).allInnerTexts();
+  expect(roles.some((t) => /Data store · internal|External service · third-party/.test(t))).toBe(true);
+
+  // lanes run left to right: the delivery pipeline sits to the right of the data lane
+  const box = async (name: string) => (await tile(page, name).boundingBox())!;
+  const data = tiles(page).filter({ hasText: /Data store/ }).first();
+  if (await data.count()) expect((await box("CI/CD pipelines")).x).toBeGreaterThan((await data.boundingBox())!.x);
+  expect(problems).toEqual([]);
+});

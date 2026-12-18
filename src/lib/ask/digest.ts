@@ -1,3 +1,4 @@
+import { EdgeKindSchema } from "@/lib/graph/schemas";
 import { z } from "zod";
 import type { TwinGraph, TwinNode } from "@/lib/graph/types";
 
@@ -17,7 +18,7 @@ export const DigestSchema = z.object({
     state: z.enum(["nominal", "degraded", "failing", "unknown"]), reasons: z.array(z.string().max(300)).max(4),
     owners: z.array(z.string().max(100)).max(5).optional(), criticality: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   })).max(MAX_NODES),
-  edges: z.array(z.object({ id: z.string().max(300), from: z.string().max(300), to: z.string().max(300), kind: z.enum(["calls", "triggers", "deploys_to", "depends_on", "publishes", "reads"]) })).max(MAX_NODES * 4),
+  edges: z.array(z.object({ id: z.string().max(300), from: z.string().max(300), to: z.string().max(300), kind: EdgeKindSchema })).max(MAX_NODES * 4),
   deploys: z.array(z.object({ hoursAgo: z.number(), label: z.string().max(200), ok: z.boolean() })).max(60),
 });
 export type Digest = z.infer<typeof DigestSchema>;

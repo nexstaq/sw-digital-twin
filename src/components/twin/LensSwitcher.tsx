@@ -1,10 +1,11 @@
 "use client";
 
-import { Activity, Compass, FlaskConical, GitBranch, LayoutGrid, ShieldAlert, type LucideIcon } from "lucide-react";
+import { Activity, Compass, FlaskConical, GitBranch, Layers, LayoutGrid, ShieldAlert, type LucideIcon } from "lucide-react";
 import { useTwin, type Lens } from "@/lib/store";
 
 const LENSES: { id: Lens; label: string; hint: string; Icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", hint: "Big picture for leaders", Icon: LayoutGrid },
+  { id: "architecture", label: "Architecture", hint: "What each part is, in layers", Icon: Layers },
   { id: "flow", label: "Flow", hint: "How code gets shipped", Icon: GitBranch },
   { id: "ops", label: "Ops", hint: "Only what needs attention", Icon: Activity },
   { id: "risk", label: "Risk", hint: "Security exposure", Icon: ShieldAlert },
