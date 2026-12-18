@@ -1,5 +1,6 @@
 "use client";
 
+import { ROLE_LABEL } from "@/lib/architecture/classify";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, type ReactNode } from "react";
 import { FileCode2, X, ArrowRight, ExternalLink, Loader2, SendHorizontal } from "lucide-react";
@@ -83,6 +84,12 @@ export function SideDrawer({ node, childCount, lens, onClose, onDrill, onAsk, ed
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-faint">
                 <span className="flex items-center gap-1"><Sparkles size={11} aria-hidden /> AI-written · {node.narrative.confidence} confidence</span>
                 {displayName(node, lens) !== node.label && <span className="font-mono">{node.label}</span>}
+              </p>
+            )}
+
+            {node.role && node.roleReason && (
+              <p className="text-xs text-ink-dim" data-testid="role-reason">
+                <span className="text-ink">{ROLE_LABEL[node.role]}</span> · {node.boundary}. {node.roleReason}{node.inferred ? " (inferred)" : ""}
               </p>
             )}
 

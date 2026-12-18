@@ -31,6 +31,9 @@ const BOUNDARY_OF: Record<Role, Boundary> = {
   observability: "third-party", pipeline: "internal", infra: "internal", unclassified: "internal",
 };
 
+/** The lane and trust boundary a role belongs to. */
+export const placementOf = (role: Role) => ({ layer: LAYER_OF[role], boundary: BOUNDARY_OF[role] });
+
 const place = (role: Role, reason: string, inferred = false): Placement => ({ role, layer: LAYER_OF[role], boundary: BOUNDARY_OF[role], reason, inferred });
 
 const IDENTITY = /\b(clerk|auth\.?js|next-?auth|auth0|firebase|supabase|okta|cognito|keycloak)\b/i;

@@ -6,6 +6,7 @@ import { interactionsDetector } from "./detectors/interactions";
 import { packagesDetector } from "./detectors/packages";
 import { buildGraph, enrich, mergeRaw } from "./builder";
 import { annotate } from "@/lib/architecture/classify";
+import { refineRoles, type Refinement } from "@/lib/architecture/refine";
 import { flowsFor } from "@/lib/flows/derive";
 import { fileCache } from "@/lib/narrate/cache";
 import { narrate, type NarrateResult } from "@/lib/narrate/narrate";
@@ -58,6 +59,8 @@ export interface AnalyzeOptions {
   narrate?: (graph: TwinGraph, readme?: string) => Promise<NarrateResult>;
   /** private repo: descriptions may only use a provider with a no-training guarantee (the gateway), never a free dev key */
   private?: boolean;
+  /** test seam for the optional AI placement of unclassified blocks */
+  refine?: (system: string, prompt: string) => Promise<Refinement>;
 }
 
 /** Everything after the clone. Separate so it can be tested against a local directory. */
@@ -104,6 +107,10 @@ export async function* analyzeDirectory(
   }
 
   if (graph.nodes.length > 0) {
+    // optional: with AI keys present, place the blocks the rules could not (flows below use the roles)
+    const refined = await refineRoles(graph, { private: opts.private, signal, generate: opts.refine });
+    graph = refined.graph;
+    if (refined.warning) warnings.push(refined.warning);
     const f = await flowsFor(graph, read);
     warnings.push(...f.warnings);
     if (f.flows.length) graph = { ...graph, flows: f.flows };

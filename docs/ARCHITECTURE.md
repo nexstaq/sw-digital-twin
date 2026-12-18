@@ -31,6 +31,13 @@ Deterministic rules, first match wins (`src/lib/architecture/classify.ts`). No A
 A child with no signal of its own takes its parent's lane and is marked inferred ("Inside web: …").
 Anything marked **inferred** shows "· inferred" under its name, and its reason is stored in `roleReason`.
 
+## The AI option
+Rules always run first and never need AI. When the AI settings and keys are present (`AI_GATEWAY_API_KEY`, or `GOOGLE_GENERATIVE_AI_API_KEY` for public repos only, the same switch the plain-English descriptions use), the AI turns on by itself and places only the blocks the rules left **unclassified** (at most 25 per scan, `src/lib/architecture/refine.ts`).
+- It is sent names, kinds, parents and file paths. No source, no README, no summaries.
+- Its answer is checked: an id it was not asked about, a role that is not in the list, "unclassified", or a block the rules already placed is ignored.
+- What it places is marked **inferred**, and the block's drawer says "AI: <its reason>".
+- A private repo never uses the free dev key. With no key, or on any failure, the blocks stay unclassified and the scan carries on (a failure adds a warning).
+
 ## Interactions
 `src/lib/ingest/detectors/interactions.ts` reads source files (not tests, docs or build output) and makes typed links. Each cites up to 3 `file:line` places and carries a short label; click a link in the Architecture lens to see them under "How we know".
 
@@ -55,5 +62,4 @@ Ignored: localhost, example.com, schema hosts, URLs in comments or prose, and fi
 - A link's risk score is for the whole merged link; clicking one exact link shows that link's own evidence but the merged rating.
 - No trust-boundary boxes or lane headers on the canvas; the boundary shows in each tile's subtitle.
 - Stored scans from before this change get roles and interactions the next time they are scanned.
-- The optional AI refinement of "unclassified" nodes is not built yet.
 - Roles and interactions never change a verdict, a score, a share or an alert.
