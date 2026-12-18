@@ -7,6 +7,7 @@ import { ChevronRight, Home, Search, Zap } from "lucide-react";
 import type { TwinGraph, TwinNode } from "@/lib/graph/types";
 import { childrenOf, nodeById } from "@/lib/graph/fixture";
 import { laneLayout } from "@/lib/architecture/classify";
+import { displayEdges, visibleNodes } from "@/lib/architecture/view";
 import { blastRadius } from "@/lib/graph/blast";
 import { parsePath, pathSearch } from "@/lib/graph/path";
 import { displayName } from "@/lib/graph/display";
@@ -46,6 +47,10 @@ const getElk = () => (elkPromise ??= import("elkjs/lib/elk.bundled.js").then((m)
 const AUTO_DRILL_ZOOM = 1.5;
 
 interface ViewProps { /** "security" recolours the same map by risk: own headline, no lens switcher or deploy timeline */ mode?: "health" | "security"; /** replaces the GO / NO-GO banner */ banner?: ReactNode; incident?: Incident | null; anchor?: number; headerExtra?: ReactNode; /** drawer section for editing the selected node (people with push access) */ nodeEditor?: (node: TwinNode) => ReactNode; /** which blocks an agent touched recently, and how (Z4) */ activity?: Map<string, OverlayMark>; /** what changed at or below each block (L2) */ changes?: Map<string, NodeChange>; /** which agents built each block */ provenance?: Map<string, AgentShare[]>; /** every file an agent wrote to, so a block can say which */ files?: FileChange[]; /** fly to a block by id (opens every level above it) */ onJump?: (nodeId: string) => void; /** the replay clock, when replaying */ workNow?: number; /** how secure each connection is (L3); click a link for the why, and the Risk lens colours links by it */ edgeRisks?: Map<string, EdgeRisk> }
+
+/** a drawn link may be one exact part of a stored edge: "e3~1" is part 1 of "e3" */
+const baseId = (id: string) => id.split("~")[0];
+const edgePart = (e: TwinGraph["edges"][number] | undefined, id: string) => (id.includes("~") ? e?.parts?.[Number(id.split("~")[1])] : undefined);
 
 function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mode = "health", banner, activity, changes, provenance, files, onJump, workNow, edgeRisks }: { graph: TwinGraph } & ViewProps) {
   const { path, selectedId, lens, drill, upTo, select, setPath, setLens, tourStep, highlight, setHighlight, setPalette, replay, setReplay, setScrub } = useTwin();
@@ -127,22 +132,23 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
 
   const parentId = path.at(-1) ?? null;
   const visible = useMemo(
-    () => childrenOf(graph, parentId).sort((a, b) => (a.narrative?.order ?? 99) - (b.narrative?.order ?? 99)),
-    [graph, parentId],
+    () => visibleNodes(graph, parentId, lens === "architecture").sort((a, b) => (a.narrative?.order ?? 99) - (b.narrative?.order ?? 99)),
+    [graph, parentId, lens],
   );
   const [laid, setLaid] = useState<{ nodes: TileNode[]; edges: FlowEdge[] }>({ nodes: [], edges: [] });
   const layoutKey = useMemo(() => {
     const ids = new Set(visible.map((v) => v.id));
-    return `${lens === "architecture" ? "A" : "-"}${visible.map((v) => v.id).join("|")}#${graph.edges.filter((x) => ids.has(x.from) && ids.has(x.to)).map((x) => x.id).join("|")}`;
-  }, [visible, graph.edges, lens]);
+    void ids;
+    return `${lens === "architecture" ? "A" : "-"}${visible.map((v) => v.id).join("|")}#${displayEdges(graph, visible, lens === "architecture").map((x) => x.id).join("|")}`;
+  }, [visible, graph, lens]);
 
   useEffect(() => {
     let cancelled = false;
     const graph = graphRef.current;
-    const visible = childrenOf(graph, parentId).sort((a, b) => (a.narrative?.order ?? 99) - (b.narrative?.order ?? 99));
-    const ids = new Set(visible.map((v) => v.id));
-    const es = graph.edges.filter((x) => ids.has(x.from) && ids.has(x.to));
-    const arch = lensRef.current === "architecture" && visible.some((v) => v.layer);
+    const archLens = lensRef.current === "architecture";
+    const visible = visibleNodes(graph, parentId, archLens).sort((a, b) => (a.narrative?.order ?? 99) - (b.narrative?.order ?? 99));
+    const es = displayEdges(graph, visible, archLens).map((x) => ({ id: x.id, from: x.from, to: x.to, throughput: x.throughput, errorRate: x.errorRate }));
+    const arch = archLens && visible.some((v) => v.layer);
     const lanes = arch ? laneLayout(visible, { w: TILE_W, h: TILE_H }) : null;
     (lanes ? Promise.resolve(null) : getElk())
       .then((elk) => elk && elk.layout({
@@ -175,7 +181,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
             data: { throughput: x.throughput, errorRate: x.errorRate },
           })),
         });
-        requestAnimationFrame(() => rf.fitView({ padding: 0.12, minZoom: 0.6, duration: reduced ? 0 : 500 }));
+        // the lanes start at the left edge, where the status panel sits: leave room for it
+        requestAnimationFrame(() => rf.fitView({ padding: archLens ? { top: 0.12, right: 0.12, bottom: 0.12, left: "340px" } : 0.12, minZoom: 0.6, duration: reduced ? 0 : 500 }));
       });
     return () => { cancelled = true; };
   }, [layoutKey, parentId, rf, reduced]);
@@ -206,7 +213,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
 
   // hovering a node shows what breaks if it fails
   const impact = useMemo(
-    () => (hoverId ? blastRadius(laid.edges.map((e) => ({ id: e.id, from: e.source, to: e.target, kind: graph.edges.find((g) => g.id === e.id)!.kind, throughput: 0, errorRate: 0 })), hoverId) : null),
+    () => (hoverId ? blastRadius(laid.edges.map((e) => ({ id: e.id, from: e.source, to: e.target, kind: graph.edges.find((g) => g.id === baseId(e.id))?.kind ?? "calls", throughput: 0, errorRate: 0 })), hoverId) : null),
     [hoverId, laid.edges, graph.edges],
   );
 
@@ -237,13 +244,13 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   );
   const edges = useMemo(
     () => laid.edges.map((e) => {
-      const fresh = graph.edges.find((g) => g.id === e.id);
-      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(e.id)?.level : undefined, label: lens === "architecture" ? graph.edges.find((g) => g.id === e.id)?.label : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
+      const fresh = graph.edges.find((g) => g.id === baseId(e.id));
+      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(baseId(e.id))?.level : undefined, label: lens === "architecture" ? edgePart(graph.edges.find((g) => g.id === baseId(e.id)), e.id)?.label ?? fresh?.label : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
     }),
     [laid.edges, graph.edges, impact, simulating, highlight, lens, edgeRisks],
   );
   const [edgeSel, setEdgeSel] = useState<string | null>(null);
-  const selEdgeRisk = edgeSel ? edgeRisks?.get(edgeSel) : undefined;
+  const selEdgeRisk = edgeSel ? edgeRisks?.get(baseId(edgeSel)) : undefined;
   const hovered = hoverId ? nodeById(graph, hoverId) : null;
 
   const selected = selectedId ? nodeById(graph, selectedId) ?? null : null;

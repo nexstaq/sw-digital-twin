@@ -103,5 +103,13 @@ describe("evidence survives the merge into top-level links", () => {
     expect(e.evidence!.length).toBe(2);
     expect(e.label).toBe("writes");
     expect(e.inferred).toBeUndefined(); // the SQL write is a clear signal, so the merged link is clear
+    // the exact endpoints are kept, so the Architecture lens can draw the service to the store itself
+    expect(e.parts).toEqual([expect.objectContaining({ from: "pkg:.", to: "ds:postgresql", kind: "writes", label: "writes", evidence: expect.any(Array) })]);
+    expect(e.parts![0].evidence!.length).toBe(2);
+  });
+  it("marks a part inferred only while every interaction behind it is a guess", async () => {
+    const r = await run({ "src/b.ts": "import { Pool } from 'pg';\nawait pool.save(x)" });
+    const g = buildGraph(mergeRaw([{ nodes: [{ id: "pkg:.", kind: "service", group: "service", label: "app", summary: "", evidence: [{ path: "package.json" }] }, ...r.nodes!], edges: r.edges }]), "t/r");
+    expect(g.edges.find((x) => x.kind === "writes")!.parts![0]).toMatchObject({ inferred: true });
   });
 });

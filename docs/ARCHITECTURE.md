@@ -51,7 +51,8 @@ Ignored: localhost, example.com, schema hosts, URLs in comments or prose, and fi
 
 ## What this does not do yet
 - It cannot see where an env-configured address points, calls built from several strings, or service-to-service calls inside one framework (RPC, GraphQL, server actions).
-- Links are still drawn between top-level blocks (the existing merge), so a link from a service to one specific table or topic shows as service to "Data & messaging". The evidence rows name the exact place.
+- In the Architecture lens the top level shows each data store, queue and external service as its own block, and links go to them. The stored map still merges links to the group boxes (every other lens and the verdict use that), and keeps each link's exact parts (`parts`) for this lens. A scan stored before `parts` existed keeps the group boxes until it is scanned again.
+- A link's risk score is for the whole merged link; clicking one exact link shows that link's own evidence but the merged rating.
 - No trust-boundary boxes or lane headers on the canvas; the boundary shows in each tile's subtitle.
 - Stored scans from before this change get roles and interactions the next time they are scanned.
 - The optional AI refinement of "unclassified" nodes is not built yet.

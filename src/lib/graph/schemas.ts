@@ -76,6 +76,11 @@ export const EdgeKindSchema = z.enum([
   "http", "rpc", "event", "writes", "auth",
 ]);
 
+export const EdgePartSchema = z.object({
+  from: z.string(), to: z.string(), kind: EdgeKindSchema,
+  label: z.string().optional(), evidence: z.array(EvidenceSchema).optional(), inferred: z.boolean().optional(), reason: z.string().optional(),
+});
+
 export const EdgeSchema = z.object({
   id: z.string().min(1),
   from: z.string().min(1),
@@ -92,6 +97,8 @@ export const EdgeSchema = z.object({
   label: z.string().optional(),
   inferred: z.boolean().optional(),
   reason: z.string().optional(),
+  /** The exact blocks behind this merged link (a service to one table, not to "Data"). Display only: verdicts, scores and risk use the merged edge. */
+  parts: z.array(EdgePartSchema).max(30).optional(),
 });
 
 export const DeployMarkerSchema = z.object({

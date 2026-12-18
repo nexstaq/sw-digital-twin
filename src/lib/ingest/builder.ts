@@ -119,7 +119,7 @@ export function buildGraph(raw: RawGraph, repo: string): TwinGraph {
   const chain = (id: string) => { const c: string[] = []; let cur: string | undefined = id; while (cur) { c.unshift(cur); cur = parentMap.get(cur); } return c; };
 
   // lift edges to sibling level
-  const lifted = new Map<string, { from: string; to: string; kind: TwinEdge["kind"]; n: number; evidence: Evidence[]; labels: Set<string>; inferred: boolean; reason?: string }>();
+  const lifted = new Map<string, { from: string; to: string; kind: TwinEdge["kind"]; n: number; evidence: Evidence[]; labels: Set<string>; inferred: boolean; reason?: string; parts: Map<string, NonNullable<TwinEdge["parts"]>[number]>; guess: Map<string, boolean> }>();
   for (const e of raw.edges) {
     // an edge to a dropped (too-deep) node attaches to its nearest kept ancestor
     const keep = (id: string) => ancestors(id).reverse().find((x) => finalIds.has(x));
@@ -131,12 +131,24 @@ export function buildGraph(raw: RawGraph, repo: string): TwinGraph {
     if (i >= ca.length || i >= cb.length) continue; // one contains the other
     const key = `${ca[i]}>${cb[i]}>${e.kind}`;
     const prev = lifted.get(key);
-    const entry = prev ?? { from: ca[i], to: cb[i], kind: e.kind, n: 0, evidence: [] as Evidence[], labels: new Set<string>(), inferred: true, reason: undefined as string | undefined };
+    const entry = prev ?? { from: ca[i], to: cb[i], kind: e.kind, n: 0, evidence: [] as Evidence[], labels: new Set<string>(), inferred: true, reason: undefined as string | undefined, parts: new Map<string, NonNullable<TwinEdge["parts"]>[number]>(), guess: new Map<string, boolean>() };
     entry.n++;
     for (const ev of e.evidence ?? []) if (entry.evidence.length < 3 && !entry.evidence.some((x) => x.path === ev.path && x.lines === ev.lines)) entry.evidence.push(ev);
     if (e.label) entry.labels.add(e.label);
     // a merged link is a guess only while every interaction behind it is a guess; interactions without a label or evidence are the older, import-level kind
     if (!e.inferred) entry.inferred = false; else entry.reason ??= e.reason;
+    // keep the exact endpoints for the Architecture lens (display only)
+    const pk = `${a}>${b}>${e.kind}`;
+    const part = entry.parts.get(pk) ?? { from: a, to: b, kind: e.kind } as NonNullable<TwinEdge["parts"]>[number];
+    if (e.label) part.label ??= e.label;
+    for (const ev of e.evidence ?? []) { const have = (part.evidence ??= []); if (have.length < 3 && !have.some((x) => x.path === ev.path && x.lines === ev.lines)) have.push(ev); }
+    if (e.evidence?.length) {
+      const allGuess = (entry.guess.get(pk) ?? true) && !!e.inferred; // a part is a guess only while every interaction behind it is
+      entry.guess.set(pk, allGuess);
+      part.inferred = allGuess ? true : undefined;
+      part.reason = allGuess ? (part.reason ?? e.reason) : undefined;
+    }
+    if (entry.parts.size < 30 || entry.parts.has(pk)) entry.parts.set(pk, part);
     if (!prev) lifted.set(key, entry);
   }
   const edges: TwinEdge[] = [...lifted.values()].map((l, i) => ({
@@ -144,6 +156,7 @@ export function buildGraph(raw: RawGraph, repo: string): TwinGraph {
     ...(l.evidence.length ? { evidence: l.evidence } : {}),
     ...(l.labels.size ? { label: [...l.labels].slice(0, 2).join(", ") } : {}),
     ...(l.evidence.length && l.inferred ? { inferred: true, reason: l.reason } : {}),
+    ...(l.parts.size ? { parts: [...l.parts.values()] } : {}),
   }));
 
   // fallback so even an empty repo renders something truthful

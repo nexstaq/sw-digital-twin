@@ -13,7 +13,10 @@ const ICON = { high: ShieldAlert, medium: ShieldAlert, low: ShieldCheck, unknown
 /** L3: why one connection is rated the way it is, in plain words, with the rule book one click away. */
 export function EdgeRiskCard({ risk, graph, edgeId, onClose }: { risk: EdgeRisk; graph: TwinGraph; edgeId: string; onClose: () => void }) {
   const [rules, setRules] = useState(false);
-  const e = graph.edges.find((x) => x.id === edgeId);
+  const stored = graph.edges.find((x) => x.id === edgeId.split("~")[0]);
+  // a drawn link can be one exact part of the stored edge (a service to one table): say that, with its own evidence
+  const part = edgeId.includes("~") ? stored?.parts?.[Number(edgeId.split("~")[1])] : undefined;
+  const e = stored && part ? { ...stored, from: part.from, to: part.to, kind: part.kind, label: part.label, evidence: part.evidence, inferred: part.inferred, reason: part.reason } : stored;
   const label = (id?: string) => graph.nodes.find((n) => n.id === id)?.label ?? id ?? "?";
   const Icon = ICON[risk.level];
   return (

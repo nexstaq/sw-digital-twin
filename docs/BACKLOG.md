@@ -99,12 +99,11 @@ Deliberately off, not backlog: sending source code to a model for security analy
 
 ## Architecture view, flows and multiple applications (docs/prompts, started 2026-12-18)
 
-Built so far: roles, layers and the Architecture lens; interaction detectors with evidence. The order below is the build order; each item names the prompt it belongs to. When one ships, delete its row and fix docs/ARCHITECTURE.md.
+Built so far: roles, layers and the Architecture lens; interaction detectors with evidence; links to the exact data store or service (A1, done). The order below is the build order; each item names the prompt it belongs to. When one ships, delete its row and fix docs/ARCHITECTURE.md.
 
 | ID | Item | Prompt | Why open / what it needs |
 |---|---|---|---|
-| A1 | Links between inner parts (a service to one table or topic), not only between top-level blocks | 1 | The builder lifts every link to top-level siblings, so a write to one table shows as "service to Data & messaging". Next up. Flows need it |
-| A2 | Lane titles and trust-boundary boxes on the canvas | 1 | The boundary only shows in each tile's subtitle today |
+| A2 | Lane titles and trust-boundary boxes on the canvas; route links around tiles instead of through them | 1 | The boundary only shows in each tile's subtitle; with a lane grid, links to a far lane pass behind tiles in between. Next up after flows start |
 | A3 | Optional AI refinement of "unclassified" blocks, on automatically when the AI keys are set | 1 | Decided 2026-12-18: rules first, AI on when keys exist, labelled inferred |
 | A4 | Detection gaps: where an env-configured address points, calls built from several strings, RPC / GraphQL / server actions | 1 | The regex rules cannot see them; needs per-framework rules or runtime traces (A7) |
 | A5 | Flows: model, static derivation, `.twin/flows.yml`, the Flow lens with numbered steps | 2 | Starts after A1 |

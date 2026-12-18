@@ -73,8 +73,12 @@ test("the Architecture lens places blocks by role, in layers, and says what it g
 
 test("clicking a link in the Architecture lens shows which file proves it", async ({ page }) => {
   await mapRepo(page, "acme/shop");
+  await expect(tile(page, "Data & messaging")).toBeVisible(); // the other lenses keep the group box
   await page.getByRole("tab", { name: "Architecture" }).click();
   // the fixture's src/orders.ts writes to Postgres and calls a ledger over HTTP: both links carry that evidence
+  // the data store and the ledger are blocks of their own, with the link going to them, not to a "Data & messaging" box
+  await expect(tile(page, "PostgreSQL")).toContainText("Data store · internal");
+  await expect(tile(page, "Data & messaging")).toHaveCount(0);
   const labels = page.locator(".react-flow__edge-text, .react-flow__edge text");
   await expect(labels.filter({ hasText: /writes|HTTP/ }).first()).toBeAttached();
   const edges = page.locator(".react-flow__edge");
