@@ -238,7 +238,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const edges = useMemo(
     () => laid.edges.map((e) => {
       const fresh = graph.edges.find((g) => g.id === e.id);
-      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(e.id)?.level : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
+      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(e.id)?.level : undefined, label: lens === "architecture" ? graph.edges.find((g) => g.id === e.id)?.label : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
     }),
     [laid.edges, graph.edges, impact, simulating, highlight, lens, edgeRisks],
   );

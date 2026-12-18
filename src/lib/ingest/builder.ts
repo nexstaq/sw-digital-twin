@@ -119,7 +119,7 @@ export function buildGraph(raw: RawGraph, repo: string): TwinGraph {
   const chain = (id: string) => { const c: string[] = []; let cur: string | undefined = id; while (cur) { c.unshift(cur); cur = parentMap.get(cur); } return c; };
 
   // lift edges to sibling level
-  const lifted = new Map<string, { from: string; to: string; kind: TwinEdge["kind"]; n: number }>();
+  const lifted = new Map<string, { from: string; to: string; kind: TwinEdge["kind"]; n: number; evidence: Evidence[]; labels: Set<string>; inferred: boolean; reason?: string }>();
   for (const e of raw.edges) {
     // an edge to a dropped (too-deep) node attaches to its nearest kept ancestor
     const keep = (id: string) => ancestors(id).reverse().find((x) => finalIds.has(x));
@@ -131,10 +131,19 @@ export function buildGraph(raw: RawGraph, repo: string): TwinGraph {
     if (i >= ca.length || i >= cb.length) continue; // one contains the other
     const key = `${ca[i]}>${cb[i]}>${e.kind}`;
     const prev = lifted.get(key);
-    if (prev) prev.n++; else lifted.set(key, { from: ca[i], to: cb[i], kind: e.kind, n: 1 });
+    const entry = prev ?? { from: ca[i], to: cb[i], kind: e.kind, n: 0, evidence: [] as Evidence[], labels: new Set<string>(), inferred: true, reason: undefined as string | undefined };
+    entry.n++;
+    for (const ev of e.evidence ?? []) if (entry.evidence.length < 3 && !entry.evidence.some((x) => x.path === ev.path && x.lines === ev.lines)) entry.evidence.push(ev);
+    if (e.label) entry.labels.add(e.label);
+    // a merged link is a guess only while every interaction behind it is a guess; interactions without a label or evidence are the older, import-level kind
+    if (!e.inferred) entry.inferred = false; else entry.reason ??= e.reason;
+    if (!prev) lifted.set(key, entry);
   }
   const edges: TwinEdge[] = [...lifted.values()].map((l, i) => ({
     id: `e${i}`, from: l.from, to: l.to, kind: l.kind, throughput: Math.min(1, 0.25 + 0.15 * l.n), errorRate: 0,
+    ...(l.evidence.length ? { evidence: l.evidence } : {}),
+    ...(l.labels.size ? { label: [...l.labels].slice(0, 2).join(", ") } : {}),
+    ...(l.evidence.length && l.inferred ? { inferred: true, reason: l.reason } : {}),
   }));
 
   // fallback so even an empty repo renders something truthful

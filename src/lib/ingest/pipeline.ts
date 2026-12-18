@@ -2,6 +2,7 @@ import { validateGraph } from "@/lib/graph/integrity";
 import { actionsDetector } from "./detectors/actions";
 import { codeDetector } from "./detectors/code";
 import { infraDetector } from "./detectors/infra";
+import { interactionsDetector } from "./detectors/interactions";
 import { packagesDetector } from "./detectors/packages";
 import { buildGraph, enrich, mergeRaw } from "./builder";
 import { annotate } from "@/lib/architecture/classify";
@@ -11,7 +12,7 @@ import type { TwinGraph } from "@/lib/graph/types";
 import { cloneRepo, gitChurn, gitHead, listFiles, makeReader, parseRepo } from "./repo";
 import type { Detector, DetectorContext, IngestEvent, RawGraph } from "./types";
 
-const DETECTORS: Detector[] = [actionsDetector, packagesDetector, infraDetector, codeDetector];
+const DETECTORS: Detector[] = [actionsDetector, packagesDetector, infraDetector, codeDetector, interactionsDetector];
 const DETECTOR_TIMEOUT_MS = 30_000;
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {

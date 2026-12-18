@@ -87,6 +87,11 @@ export const EdgeSchema = z.object({
   errorRate: z.number().min(0).max(1),
   /** L1: see NodeSchema.provisional */
   provisional: z.boolean().optional(),
+  /** Architecture view: where the interaction shows in the code, a short label (HTTP, writes, publishes …), and whether it is a guess */
+  evidence: z.array(EvidenceSchema).optional(),
+  label: z.string().optional(),
+  inferred: z.boolean().optional(),
+  reason: z.string().optional(),
 });
 
 export const DeployMarkerSchema = z.object({

@@ -31,9 +31,28 @@ Deterministic rules, first match wins (`src/lib/architecture/classify.ts`). No A
 A child with no signal of its own takes its parent's lane and is marked inferred ("Inside web: …").
 Anything marked **inferred** shows "· inferred" under its name, and its reason is stored in `roleReason`.
 
-## What this step does not do yet
-- No new interactions. Edges are still the six detector kinds merged to siblings. The schema already accepts `http`, `rpc`, `event`, `writes` and `auth` so detectors can add them next.
+## Interactions
+`src/lib/ingest/detectors/interactions.ts` reads source files (not tests, docs or build output) and makes typed links. Each cites up to 3 `file:line` places and carries a short label; click a link in the Architecture lens to see them under "How we know".
+
+| Link | Found from | Clear or inferred |
+|---|---|---|
+| `http` to a host | an HTTP call (fetch, axios, got, requests, httpx …) with a URL literal on the same line | clear |
+| `http` to a host | a base URL held in a constant, in a file that makes HTTP calls elsewhere | inferred |
+| `http` to a configured address | an env var named *_URL, *_URI, *_HOST, *_ENDPOINT on an HTTP call line | inferred (the target is not in the repo) |
+| `writes` to a data store | SQL (INSERT, UPDATE, DELETE, CREATE …) in a file that imports the store | clear |
+| `writes` to a data store | a method named insert/create/update/save/put … in a file that imports the store | inferred |
+| `event` from the code to a queue | send/publish/add/produce in a file that imports a queue client | inferred; the topic is in the label when it is a literal |
+| `event` from a queue to the code | a Worker, subscribe, consume or task decorator | clear; topic in the label when literal |
+| `event` from "Webhook senders" | a route file or route path containing "webhook" | clear |
+| `auth` to a sign-in provider | importing Clerk, Auth.js, Auth0, Firebase, Supabase, Okta, Cognito, Keycloak | clear |
+
+A link merged from several interactions is "inferred" only while every one of them is a guess.
+Ignored: localhost, example.com, schema hosts, URLs in comments or prose, and files under tests, docs, dist, build, .next*.
+
+## What this does not do yet
+- It cannot see where an env-configured address points, calls built from several strings, or service-to-service calls inside one framework (RPC, GraphQL, server actions).
+- Links are still drawn between top-level blocks (the existing merge), so a link from a service to one specific table or topic shows as service to "Data & messaging". The evidence rows name the exact place.
 - No trust-boundary boxes or lane headers on the canvas; the boundary shows in each tile's subtitle.
-- Stored scans from before this change get roles the next time they are scanned.
+- Stored scans from before this change get roles and interactions the next time they are scanned.
 - The optional AI refinement of "unclassified" nodes is not built yet.
-- Roles never change a verdict, a score, a share or an alert.
+- Roles and interactions never change a verdict, a score, a share or an alert.

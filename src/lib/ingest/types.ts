@@ -22,6 +22,13 @@ export interface RawEdge {
   from: string;
   to: string;
   kind: TwinEdge["kind"];
+  /** where this interaction is visible in the code (max 3) */
+  evidence?: Evidence[];
+  /** short protocol/action label shown on the link */
+  label?: string;
+  /** a guess from a name or a configured address, not a clear signal */
+  inferred?: boolean;
+  reason?: string;
 }
 
 export interface RawGraph {

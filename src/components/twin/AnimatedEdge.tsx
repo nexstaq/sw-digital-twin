@@ -39,9 +39,9 @@ export function EdgeGlyph({ path, throughput, errorRate, id, faded = false, prov
   );
 }
 
-export type FlowEdge = Edge<{ throughput: number; errorRate: number; faded?: boolean; provisional?: boolean; risk?: "high" | "medium" | "low" | "unknown" }, "flow">;
+export type FlowEdge = Edge<{ throughput: number; errorRate: number; faded?: boolean; provisional?: boolean; risk?: "high" | "medium" | "low" | "unknown"; label?: string }, "flow">;
 
 export function AnimatedEdge(p: EdgeProps<FlowEdge>) {
-  const [path] = getBezierPath(p);
-  return <EdgeGlyph id={p.id} path={path} throughput={p.data?.throughput ?? 0.5} errorRate={p.data?.errorRate ?? 0} faded={p.data?.faded} provisional={p.data?.provisional} risk={p.data?.risk} />;
+  const [path, lx, ly] = getBezierPath(p);
+  return <><EdgeGlyph id={p.id} path={path} throughput={p.data?.throughput ?? 0.5} errorRate={p.data?.errorRate ?? 0} faded={p.data?.faded} provisional={p.data?.provisional} risk={p.data?.risk} />{p.data?.label && !p.data.faded ? <text x={lx} y={ly - 6} textAnchor="middle" className="pointer-events-none fill-ink-dim text-[10px]" style={{ paintOrder: "stroke", stroke: "var(--color-void)", strokeWidth: 3 }}>{p.data.label}</text> : null}</>;
 }

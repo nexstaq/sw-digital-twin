@@ -70,3 +70,19 @@ test("the Architecture lens places blocks by role, in layers, and says what it g
   if (await data.count()) expect((await box("CI/CD pipelines")).x).toBeGreaterThan((await data.boundingBox())!.x);
   expect(problems).toEqual([]);
 });
+
+test("clicking a link in the Architecture lens shows which file proves it", async ({ page }) => {
+  await mapRepo(page, "acme/shop");
+  await page.getByRole("tab", { name: "Architecture" }).click();
+  // the fixture's src/orders.ts writes to Postgres and calls a ledger over HTTP: both links carry that evidence
+  const labels = page.locator(".react-flow__edge-text, .react-flow__edge text");
+  await expect(labels.filter({ hasText: /writes|HTTP/ }).first()).toBeAttached();
+  const edges = page.locator(".react-flow__edge");
+  let card = false;
+  for (let i = 0; i < (await edges.count()) && !card; i++) {
+    await edges.nth(i).click({ force: true }).catch(() => {});
+    card = await page.getByTestId("edge-evidence").isVisible().catch(() => false);
+  }
+  expect(card).toBe(true);
+  await expect(page.getByTestId("edge-evidence")).toContainText(/src\/orders\.ts:\d+/);
+});

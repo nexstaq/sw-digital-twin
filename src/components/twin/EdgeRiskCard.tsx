@@ -25,6 +25,16 @@ export function EdgeRiskCard({ risk, graph, edgeId, onClose }: { risk: EdgeRisk;
         </div>
         <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-ink-dim hover:bg-raised hover:text-ink"><X size={13} /></button>
       </div>
+      {e?.evidence?.length ? (
+        <div className="mt-2.5 rounded-md bg-raised px-2 py-1.5" data-testid="edge-evidence">
+          <div className="flex items-center gap-1.5 font-medium text-ink">
+            How we know{e.label ? ` · ${e.label}` : ""}
+            {e.inferred && <span className="rounded bg-degraded/20 px-1 text-[10px] font-normal text-degraded">inferred</span>}
+          </div>
+          {e.inferred && e.reason && <div className="mt-0.5 text-ink-dim">{e.reason}</div>}
+          <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-ink-dim">{e.evidence.map((ev) => <li key={`${ev.path}:${ev.lines}`} className="truncate" title={`${ev.path}${ev.lines ? `:${ev.lines}` : ""}`}>{ev.path}{ev.lines ? `:${ev.lines}` : ""}</li>)}</ul>
+        </div>
+      ) : null}
       <div className="mt-2.5 flex items-center gap-2" style={{ color: LEVEL_COLOR[risk.level] }}>
         <Icon size={16} aria-hidden /><span className="text-sm font-semibold">{LEVEL_WORD[risk.level]}</span>
         <span className="ml-auto font-mono text-ink-dim">{risk.score}/100</span>
