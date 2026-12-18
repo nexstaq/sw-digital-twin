@@ -113,3 +113,38 @@ test("flows: pick one and its path is numbered on the map, each step citing a fi
   await picker.getByRole("button", { name: "Clear" }).click();
   await expect(page.getByTestId("flow-step")).toHaveCount(0);
 });
+
+test("observed flows: telemetry turns steps from not seen to seen, and no span is kept", async ({ page, request }) => {
+  const now = Date.now();
+  const attrs = (o: Record<string, string>) => ({ attributes: Object.entries(o).map(([key, v]) => ({ key, value: { stringValue: v } })) });
+  const post = (spans: unknown[]) => request.post("/api/otlp/v1/traces", {
+    headers: { authorization: "Bearer e2e-otlp-key", "x-twin-repo": "acme/flows", "content-type": "application/json" },
+    data: JSON.stringify({ resourceSpans: [{ resource: { attributes: [{ key: "service.name", value: { stringValue: "acme-shop" } }] }, scopeSpans: [{ spans }] }] }),
+  });
+  const span = (kind: number, a: Record<string, string>) => ({ startTimeUnixNano: `${now}000000`, endTimeUnixNano: `${now + 20}000000`, kind, ...attrs(a) });
+
+  // the route and the database are seen; the ledger is not
+  expect((await post([span(2, { "http.route": "/api/ledger", "http.request.method": "POST", "enduser.id": "u-1" }), span(3, { "db.system": "postgresql", "db.statement": "SELECT 1" })])).ok()).toBe(true);
+  const open = async () => {
+    await mapRepo(page, "acme/flows");
+    await page.getByRole("tab", { name: "Architecture" }).click();
+    const picker = page.getByTestId("flow-picker");
+    await picker.getByRole("button", { name: /Flows/ }).click();
+    await picker.getByRole("button", { name: /POST \/api\/ledger/ }).click();
+    return picker;
+  };
+  let picker = await open();
+  await expect(page.getByTestId("flow-observed")).toContainText(/(3 of 4 steps seen|All 4 steps seen)/);
+  await expect(picker.getByTestId("step-seen").first()).toBeVisible();
+
+  // the ledger is called: every step is now seen
+  expect((await post([span(3, { "server.address": "api.acme-ledger.io", "url.full": "https://api.acme-ledger.io/v1?token=SECRET" })])).ok()).toBe(true);
+  picker = await open();
+  await expect(page.getByTestId("flow-observed")).toContainText("All 4 steps seen");
+  await expect(picker.getByTestId("step-seen")).toHaveCount(4);
+
+  // what the app returns about those links holds totals only
+  const j = await (await page.request.get("/api/observed?repo=acme/flows")).text();
+  expect(j).toContain("postgresql");
+  for (const secret of ["SELECT 1", "SECRET", "u-1", "url.full"]) expect(j).not.toContain(secret);
+});

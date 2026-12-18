@@ -24,6 +24,16 @@ describe("POST /api/otlp/v1/traces", () => {
   beforeEach(() => { resetRateLimits(); store = memoryPersist(); process.env.OTLP_INGEST_KEY = KEY; vi.mocked(poke).mockClear(); });
   afterEach(() => { delete process.env.OTLP_INGEST_KEY; });
 
+  it("keeps a link rollup next to the service rollup, from allowlisted attributes only", async () => {
+    const t = Date.now();
+    const attrs = (o: Record<string, string>) => ({ attributes: Object.entries(o).map(([key, v]) => ({ key, value: { stringValue: v } })) });
+    const payload = body([span(t, 20, { kind: 2, ...attrs({ "http.route": "/api/orders", "http.request.method": "POST", "enduser.id": "u-1" }) }), span(t, 8, { kind: 3, ...attrs({ "db.system": "postgresql", "db.statement": "SELECT secret" }) })]);
+    expect((await call({ payload })).status).toBe(200);
+    const all = await store.getBuckets("acme/shop", 0);
+    expect(all.filter((b) => b.source === "otlp").map((b) => b.key)).toEqual(["api"]);
+    expect(all.filter((b) => b.source === "otlp-edge").map((b) => b.key).sort()).toEqual(["api|db|postgresql", "api|route|POST /api/orders"]);
+    expect(JSON.stringify(all)).not.toMatch(/u-1|SELECT secret/);
+  });
   it("503s when ingest is not configured", async () => {
     delete process.env.OTLP_INGEST_KEY;
     expect((await call()).status).toBe(503);

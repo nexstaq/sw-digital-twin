@@ -27,7 +27,29 @@ Names are matched ignoring case against a block's name, its plain-English name, 
 ## What a step says
 Each step has a label (writes, HTTP, sign-in, handled by …), the evidence rows, a confidence (high: in the entry point's own file or a known link; low: declared with no known link) and an "inferred" tag when the underlying link is a guess.
 
+## Confirmed by telemetry (observed)
+When OpenTelemetry traces reach `/api/otlp/v1/traces`, each step of a flow shows **seen** or **not seen** for the last 24 hours, and the flow says "3 of 4 steps seen" or "All 4 steps seen". With no telemetry at all it says so and shows nothing as seen or not seen: a repo that sends nothing proves nothing.
+
+What is read from a span, and nothing else (`src/lib/connectors/otlp.ts`):
+
+| Attribute | Becomes | Matches a step that is |
+|---|---|---|
+| `db.system` | a link to a data store | a data store or queue (postgresql, mysql, redis, mongodb …) |
+| `peer.service` or `server.address` on a client span | a link to another service | an external service, by host or name |
+| `http.route` (+ method) on a server span | a route that received traffic | a route; `/orders/[id]`, `/orders/:id` and `/orders/{id}` are the same |
+| `service.name` | which service sent it | the service block, by name or by a confirmed mapping |
+
+What is kept: per 5 minutes, per link, the request and error rate and the p95 latency (source `otlp-edge`, same table and 7-day retention as the existing rollups). What is never kept: the span, trace or span ids, SQL, URLs, query strings, headers, bodies, user ids, or any attribute not in the table. At most 200 distinct links per batch are accepted. These rollups never raise an alert and never change a verdict.
+
+### Try it on vaanam-web
+1. Set a secret for ingest and redeploy (production returns 503 until `OTLP_INGEST_KEY` is set): `vercel env add OTLP_INGEST_KEY production`, then deploy.
+2. In vaanam-web (`apps/web`, Next 15, which already has Sentry with tracing off), add `@vercel/otel` and, only when the endpoint variable is set, call `registerOTel({ serviceName: "vaanam-web" })` in `instrumentation.ts`. Test on a preview with `SENTRY_DSN` unset: two tracing setups in one process can conflict. The twin accepts JSON only, so check your `@vercel/otel` version can export `http/json`.
+3. On that preview: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<twin>/api/otlp/v1/traces`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, `OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer <key>,x-twin-repo=nexstaq/vaanam-web`.
+4. Use the app for a few minutes, scan `nexstaq/vaanam-web`, open Architecture, pick a flow. Steps turn "seen" after the next 5-minute bucket.
+5. Database and outbound-call spans need the database and HTTP client instrumented (auto-instrumentation does this for pg, fetch and undici). If a step stays "not seen" while traffic flows, the span probably lacks `db.system` or `server.address`.
+
 ## Not built yet
-- **Observed flows.** Nothing here is confirmed by runtime traffic yet. That needs the OpenTelemetry ingest to keep per-link totals (caller, callee, route), which it discards today (backlog A7). Until then every flow is "found in the code" or "declared", and the picker does not claim it was seen running.
-- Flows across several repos (backlog A8).
-- Branching flows (a path that splits). Each flow is a straight line.
+- Active users and other operations metrics. This is traces only; an OTLP **metrics** endpoint and an Operations panel are backlog A8.
+- Observed links that static analysis missed ("observed only") are not drawn on the map yet.
+- A flow's steps are not checked in order, only each one for being seen.
+- Flows across several repos (backlog A8). Branching flows (A5b).

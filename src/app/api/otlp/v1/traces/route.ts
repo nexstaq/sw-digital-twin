@@ -1,5 +1,5 @@
 import { appOrigin } from "@/lib/auth/origin";
-import { bucketsFromTraces, TracesBody } from "@/lib/connectors/otlp";
+import { bucketsFromTraces, edgeBucketsFromTraces, TracesBody } from "@/lib/connectors/otlp";
 import { LIMITS, rateLimit, tooMany } from "@/lib/security/ratelimit";
 import { otlpAuthorized, otlpConfigured } from "@/lib/connectors/otlp-config";
 import { checkAndSendAlerts } from "@/lib/health/alertRun";
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   try { parsed = TracesBody.safeParse(JSON.parse(raw)); } catch { parsed = null; }
   if (!parsed?.success) return Response.json({ error: "Not a valid OTLP traces payload." }, { status: 400 });
 
-  const buckets = bucketsFromTraces(parsed.data);
+  const buckets = [...bucketsFromTraces(parsed.data), ...edgeBucketsFromTraces(parsed.data)];
   if (buckets.length) {
     await persist().putBuckets(repo, buckets);
     poke(repo);
