@@ -39,3 +39,34 @@ test("an active_users gauge and traces show up as users now, traffic, errors and
   await page.getByRole("button", { name: /Build flow (on|off)/ }).click();
   await expect(panel).toHaveCount(0);
 });
+
+test("workspace: each application's numbers, and a repository you cannot read is left out entirely", async ({ page, request }) => {
+  const now = Date.now();
+  const send = async (repo: string, svc: string, users: number) => {
+    const headers = { authorization: "Bearer e2e-otlp-key", "x-twin-repo": repo, "content-type": "application/json" };
+    const resource = { attributes: [{ key: "service.name", value: { stringValue: svc } }] };
+    expect((await request.post("/api/otlp/v1/metrics", { headers, data: JSON.stringify({ resourceMetrics: [{ resource, scopeMetrics: [{ metrics: [{ name: "active_users", gauge: { dataPoints: [{ asInt: String(users), timeUnixNano: `${now}000000` }] } }] }] }] }) })).ok()).toBe(true);
+    expect((await request.post("/api/otlp/v1/traces", { headers, data: JSON.stringify({ resourceSpans: [{ resource, scopeSpans: [{ spans: [{ startTimeUnixNano: `${now}000000`, endTimeUnixNano: `${now + 30}000000`, kind: 2 }] }] }] }) })).ok()).toBe(true);
+  };
+  await send("acme/flows", "acme-shop", 211);
+  await send("acme/vault", "vault-core", 999); // a private repository
+
+  // the home repository declares the workspace when it is scanned (acme/flows is public)
+  await mapRepo(page, "acme/flows");
+
+  // signed out: the public app shows its numbers; the private one is named, but nothing about it is shown
+  await page.goto("/workspace?home=acme/flows");
+  await expect(page.getByTestId("app-shop").getByTestId("app-users-now")).toHaveText("211");
+  await expect(page.getByTestId("app-vault").getByTestId("app-restricted")).toBeVisible();
+  await expect(page.getByTestId("workspace-hidden")).toContainText("1 repository");
+  const anon = await (await page.request.get("/api/workspace/operations?home=acme/flows")).text();
+  for (const secret of ["vault-core", "999"]) expect(anon).not.toContain(secret);
+  expect(await page.content()).not.toContain("vault-core");
+
+  // signed in as a maintainer of both: the private application shows its numbers too
+  await signIn(page);
+  await page.goto("/workspace?home=acme/flows");
+  await expect(page.getByTestId("app-vault").getByTestId("app-users-now")).toHaveText("999");
+  await expect(page.getByTestId("app-vault")).toContainText("vault-core");
+  await expect(page.getByTestId("workspace-hidden")).toHaveCount(0);
+});

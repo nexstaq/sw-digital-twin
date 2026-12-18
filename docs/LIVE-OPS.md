@@ -37,7 +37,10 @@ metrics.getMeter("vaanam").createObservableGauge("active_users").addCallback(asy
 
 vaanam-web has Sentry with tracing off; test on a preview with `SENTRY_DSN` unset, because two tracing setups in one process can conflict.
 
+## Per application
+A workspace groups services by application and shows them on one page: see docs/WORKSPACES.md ("the workspace page"). Set `TWIN_WORKSPACES=1` to turn workspaces on.
+
 ## Not built yet
-- Grouping by **application** (the workspace's apps) and by **process step**: the panel lists services as the telemetry names them.
+- Grouping by **process step** (needs the Process view, A8e). The single-repo panel lists services as the telemetry names them.
 - Other metrics (queue depth, signups, revenue), and thresholds or alerts on them.
 - An active-users count derived from traces: it has to be reported, it cannot be inferred.

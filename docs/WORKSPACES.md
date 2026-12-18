@@ -31,12 +31,18 @@ Limits: 8 applications, 6 repositories per application, 12 repositories in all (
 
 Access is decided per repository by the same check its own map uses (`authorizeRepo`, view "map"), with the viewer's own session. The workspace never reads a repository for someone who could not read it themselves. The result is built only from stored maps, so one request costs a few reads, not scans.
 
+## See it: the workspace page
+`/workspace?home=owner/name` (and the "Workspace" link in the map's left panel when the repo declares one) shows each application as a card: **users now, requests per minute, error rate and the slowest service's p95**, with its services listed underneath. It refreshes every 10 seconds. The same data is at `GET /api/workspace/operations?home=owner/name`.
+- A service belongs to the application that owns the repository named in its telemetry (`x-twin-repo`), not to a guess from names.
+- **Users are the highest count any of the application's services reports, not their sum**: they are the application's people, and adding services would count one person several times. Requests are added; the error rate is weighted by traffic.
+- A repository you cannot read is never queried: its application shows as "you can't see this application", or, if it has other repositories, they show and a line says some were left out. Its service names and numbers are not in the page or the API response (tested signed out and signed in).
+- A workspace with nothing reporting shows dashes, not zeros.
+
 ## Names
 Blocks of different repositories can share an id (`pkg:.`). Across a workspace they are written `owner/name::id` (`src/lib/workspace/types.ts: refId, splitRef`).
 
 ## Not built yet
 - Links between applications (detected from the code and the telemetry, with evidence, then confirmed or rejected by a person).
-- The Landscape view, the Process view and the Operations panel (users active now, throughput, errors, latency).
-- An OpenTelemetry **metrics** endpoint, which active-user counts need.
+- The Landscape view (apps and the links between them) and the Process view (business steps mapped to blocks, with per-step numbers).
 - One live timeline across the repositories of a workspace.
 - Who confirmed which link (audit).

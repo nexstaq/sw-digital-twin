@@ -133,6 +133,7 @@ function LiveCanvas({ graph: scanned, repo, running, progress, warnings }: { gra
             <button type="button" onClick={() => { setShowFlow((v) => !v); setShowOps(false); }} aria-pressed={showFlow} className={`flex items-center gap-1.5 ${showFlow ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
               <Waypoints size={12} aria-hidden /> Build flow {showFlow ? "on" : "off"}
             </button>
+            {g.workspace && <a href={`/workspace?home=${encodeURIComponent(repo)}`} className="mt-1.5 flex items-center gap-1.5 text-ink-dim hover:text-ink"><Gauge size={12} aria-hidden /> Workspace: {g.workspace.apps.length} {g.workspace.apps.length === 1 ? "app" : "apps"}</a>}
             <button type="button" onClick={() => { setShowOps((v) => !v); setShowFlow(false); }} aria-pressed={showOps} className={`mt-1.5 flex items-center gap-1.5 ${showOps ? "text-accent" : "text-ink-dim hover:text-ink"}`}>
               <Gauge size={12} aria-hidden /> Operations {showOps ? "on" : "off"}
             </button>
