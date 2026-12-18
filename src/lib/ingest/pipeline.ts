@@ -6,6 +6,7 @@ import { interactionsDetector } from "./detectors/interactions";
 import { packagesDetector } from "./detectors/packages";
 import { buildGraph, enrich, mergeRaw } from "./builder";
 import { annotate } from "@/lib/architecture/classify";
+import { flowsFor } from "@/lib/flows/derive";
 import { fileCache } from "@/lib/narrate/cache";
 import { narrate, type NarrateResult } from "@/lib/narrate/narrate";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -103,6 +104,9 @@ export async function* analyzeDirectory(
   }
 
   if (graph.nodes.length > 0) {
+    const f = await flowsFor(graph, read);
+    warnings.push(...f.warnings);
+    if (f.flows.length) graph = { ...graph, flows: f.flows };
     yield { type: "stage", stage: "narrate", message: "Writing the plain-English layer…", pct: 93 };
     // README text is opt-in: by default only metadata derived from analysis reaches the model
     const readme = process.env.NARRATE_INCLUDE_README === "1" ? (await read("README.md")) ?? undefined : undefined;

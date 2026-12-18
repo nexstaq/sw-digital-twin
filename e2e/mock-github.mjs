@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtempSync, cpSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,25 @@ const git = (...a) => execFileSync("git", ["-C", work, "-c", "user.email=t@t", "
 git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-qm", "init");
 const SHA = git("rev-parse", "HEAD").trim();
 const tarball = execFileSync("git", ["-C", work, "archive", "--format=tar.gz", `--prefix=acme-${SHA.slice(0, 7)}/`, "HEAD"], { maxBuffer: 1 << 26 });
+
+// acme/flows: the same code plus a route that writes to Postgres and calls a ledger, for the flows test. A separate
+// repository, so the route counts that the security and simulation tests assert on acme/shop stay as they were.
+mkdirSync(path.join(work, "app/api/ledger"), { recursive: true });
+writeFileSync(path.join(work, "app/api/ledger/route.ts"), `import { Pool } from "pg";
+
+const pool = new Pool();
+
+// records an entry locally, then mirrors it to the external ledger
+export async function POST(req: Request) {
+  const { id } = await req.json();
+  await pool.query("INSERT INTO ledger (id) VALUES ($1)", [Number(id)]);
+  await fetch("https://api.acme-ledger.io/v1/entries", { method: "POST", body: JSON.stringify({ id }) });
+  return Response.json({ ok: true });
+}
+`);
+git("add", "-A"); git("commit", "-qm", "ledger route");
+const FLOWS_SHA = git("rev-parse", "HEAD").trim();
+const flowsTarball = execFileSync("git", ["-C", work, "archive", "--format=tar.gz", `--prefix=acme-${FLOWS_SHA.slice(0, 7)}/`, "HEAD"], { maxBuffer: 1 << 26 });
 
 // ---- a stand-in for GitHub Actions' OIDC issuer: a real RSA key, a JWKS document, and a helper that mints signed tokens
 const oidc = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -77,7 +96,7 @@ const FIX_CERT = { "shop.test": { authorized: true, protocol: "TLSv1.2", daysLef
 
 // acme/fresh is public and exists for specs that need a repo nothing else has touched (no scan, no events). It is not in the
 // installation's repository list, so it does not change what any other spec sees in the picker or the org board.
-const REPOS = { "acme/shop": { private: false }, "acme/vault": { private: true }, "acme/fresh": { private: false, unlisted: true } };
+const REPOS = { "acme/shop": { private: false }, "acme/vault": { private: true }, "acme/fresh": { private: false, unlisted: true }, "acme/flows": { private: false, unlisted: true } };
 const authed = (req) => req.headers.authorization === `Bearer ${TOKEN}`;
 const visible = (name, req) => REPOS[name] && (!REPOS[name].private || authed(req));
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -127,7 +146,7 @@ createServer((req, res) => {
   }
   if ((m = /^\/repos\/(acme\/[\w-]+)\/tarball(\/.*)?$/.exec(p))) {
     if (!visible(m[1], req)) return json(res, 404, { message: "Not Found" });
-    res.writeHead(200, { "content-type": "application/x-gzip" }); return res.end(tarball);
+    res.writeHead(200, { "content-type": "application/x-gzip" }); return res.end(m[1] === "acme/flows" ? flowsTarball : tarball);
   }
   if ((m = /^\/repos\/(acme\/[\w-]+)\/actions\/runs$/.exec(p))) return visible(m[1], req) ? json(res, 200, { workflow_runs: m[1] === "acme/shop" ? runs : [] }) : json(res, 404, {});
   if ((m = /^\/repos\/acme\/[\w-]+\/actions\/runs\/(\d+)\/jobs$/.exec(p))) return json(res, 200, jobsFor(Number(m[1])));

@@ -90,3 +90,26 @@ test("clicking a link in the Architecture lens shows which file proves it", asyn
   expect(card).toBe(true);
   await expect(page.getByTestId("edge-evidence")).toContainText(/src\/orders\.ts:\d+/);
 });
+
+test("flows: pick one and its path is numbered on the map, each step citing a file", async ({ page }) => {
+  await mapRepo(page, "acme/flows");
+  await page.getByRole("tab", { name: "Architecture" }).click();
+  const picker = page.getByTestId("flow-picker");
+  await expect(picker).toContainText(/Flows \(\d+\)/);
+  await picker.getByRole("button", { name: /Flows/ }).click();
+
+  // found in the code: the route's own file writes to Postgres and calls the ledger
+  await picker.getByRole("button", { name: /POST \/api\/ledger/ }).click();
+  await expect(picker.locator("ol li")).toHaveCount(4); // route, service, PostgreSQL, ledger
+  await expect(page.getByTestId("flow-step")).toHaveCount(3); // the route sits inside the app block, which carries step 1
+  await expect(picker).toContainText("app/api/ledger/route.ts");
+  await expect(picker).toContainText("writes");
+
+  // declared in .twin/flows.yml, and labelled as such
+  await picker.getByRole("button", { name: /Change/ }).click();
+  await expect(picker).toContainText("declared in .twin/flows.yml");
+  await picker.getByRole("button", { name: /A customer pays/ }).click();
+  await expect(page.getByTestId("flow-step")).toHaveCount(2);
+  await picker.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByTestId("flow-step")).toHaveCount(0);
+});

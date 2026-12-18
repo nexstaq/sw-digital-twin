@@ -85,10 +85,12 @@ interface ViewProps {
   change?: NodeChange;
   /** which agents wrote to this block (or inside it) */
   agents?: AgentShare[];
+  /** position in the flow being shown (1, 2, 3 …) */
+  step?: number;
 }
 
 /** Pure presentational tile, usable outside React Flow. */
-export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, change, agents }: ViewProps) {
+export function NodeTileView({ node, childCount = 0, selected, dim, impacted, title, subtitle, activity, change, agents, step }: ViewProps) {
   const s = STATUS[node.state];
   const statusLabel = useStatusLabel();
   const Icon = KIND_ICON[node.kind];
@@ -104,6 +106,7 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
           : `0 0 ${selected ? 34 : 22}px -6px ${s.color}, 0 0 0 ${selected ? 1.5 : 0}px ${s.color}`,
       }}
     >
+      {step ? <span data-testid="flow-step" className="absolute -left-2.5 -top-2.5 z-10 grid h-6 w-6 place-items-center rounded-full bg-accent font-mono text-[12px] font-bold text-void shadow-lg">{step}</span> : null}
       {activity && <ActivityBadge mark={activity} />}
       <ChangeChips node={node} change={change} />
       {agents && agents.length > 0 && <div className="mt-1.5"><AgentChips agents={agents} /></div>}
@@ -135,13 +138,13 @@ export function NodeTileView({ node, childCount = 0, selected, dim, impacted, ti
   );
 }
 
-export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; change?: NodeChange; agents?: AgentShare[] }, "tile">;
+export type TileNode = Node<{ node: TwinNode; childCount: number; dim: boolean; impacted: boolean; title: string; subtitle?: string; activity?: OverlayMark; change?: NodeChange; agents?: AgentShare[]; step?: number }, "tile">;
 
 export function TileNodeComponent({ data, selected }: NodeProps<TileNode>) {
   return (
     <div className="tile-in">
       <Handle type="target" position={Position.Left} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
-      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} change={data.change} agents={data.agents} selected={selected} />
+      <NodeTileView node={data.node} childCount={data.childCount} dim={data.dim} impacted={data.impacted} title={data.title} subtitle={data.subtitle} activity={data.activity} change={data.change} agents={data.agents} step={data.step} selected={selected} />
       <Handle type="source" position={Position.Right} className="!h-1.5 !w-1.5 !border-0 !bg-line" />
     </div>
   );

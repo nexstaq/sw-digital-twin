@@ -1,0 +1,5 @@
+# Flows people have declared. Names are matched against the map.
+flows:
+  - name: A customer pays
+    trigger: Browser
+    steps: [acme-shop, Stripe]

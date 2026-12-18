@@ -8,6 +8,7 @@ import type { TwinGraph, TwinNode } from "@/lib/graph/types";
 import { childrenOf, nodeById } from "@/lib/graph/fixture";
 import { laneLayout } from "@/lib/architecture/classify";
 import { displayEdges, visibleNodes } from "@/lib/architecture/view";
+import { FlowPicker } from "./FlowPicker";
 import { blastRadius } from "@/lib/graph/blast";
 import { parsePath, pathSearch } from "@/lib/graph/path";
 import { displayName } from "@/lib/graph/display";
@@ -221,6 +222,26 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
   const lensDim = useMemo(() => dimmedIds(laid.nodes.map((n) => nodeById(graph, n.id) ?? n.data.node), lens), [laid.nodes, graph, lens]);
   // a touched block's glow is also visible from any ancestor that is open right now, the same way "impact" already climbs ancestry
   const visibleActivity = useMemo(() => (activity?.size ? propagateToAncestors(activity, (id) => ancestry(graph, id)) : activity), [activity, graph]);
+  // a chosen flow lights its steps and the links between them, numbered, in the Architecture lens
+  const [flowId, setFlowId] = useState<string | null>(null);
+  const flow = lens === "architecture" ? graph.flows?.find((f) => f.id === flowId) ?? null : null;
+  const flowSteps = useMemo(() => {
+    const m = new Map<string, number>();
+    const shown = new Set(visible.map((v) => v.id));
+    // a step inside a block that is not opened (a route inside its service) is numbered on the block that shows it
+    flow?.steps.forEach((st, i) => {
+      const at = [st.nodeId, ...ancestry(graph, st.nodeId).reverse()].find((id) => shown.has(id));
+      if (at && !m.has(at)) m.set(at, i + 1);
+    });
+    return m;
+  }, [flow, graph, visible]);
+  const flowEdges = useMemo(() => {
+    if (!flow) return null;
+    const shown = new Set(visible.map((v) => v.id));
+    const at = (id: string) => [id, ...ancestry(graph, id).reverse()].find((x) => shown.has(x)) ?? id;
+    const pairs = new Set(flow.steps.slice(1).flatMap((st, i) => [`${at(flow.steps[i].nodeId)}>${at(st.nodeId)}`, `${at(st.nodeId)}>${at(flow.steps[i].nodeId)}`]));
+    return new Set(displayEdges(graph, visible, true).filter((d) => pairs.has(`${d.from}>${d.to}`)).map((d) => d.id));
+  }, [flow, graph, visible]);
   const nodes = useMemo(
     () => laid.nodes.map((nd0) => {
       const fresh = nodeById(graph, nd0.id) ?? nd0.data.node;
@@ -232,7 +253,8 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           ...nd.data,
           title: displayName(nd.data.node, lens),
           subtitle: tileSubtitle(nd.data.node, lens),
-          dim: touring ? nd.id !== tourNodeId : lit ? !lit.has(nd.id) : impact ? !inBlast : lensDim.has(nd.id),
+          step: flowSteps.get(nd.id),
+          dim: flow ? !flowSteps.has(nd.id) : touring ? nd.id !== tourNodeId : lit ? !lit.has(nd.id) : impact ? !inBlast : lensDim.has(nd.id),
           impacted: highlight?.mode === "impact" ? highlight.ids.includes(nd.id) : !!impact && impact.nodes.has(nd.id),
           activity: visibleActivity?.get(nd.id),
           change: changes?.get(nd.id),
@@ -240,14 +262,14 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
         },
       };
     }),
-    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity, changes, provenance],
+    [laid.nodes, graph, selectedId, lens, lensDim, lit, highlight, impact, hoverId, touring, tourNodeId, visibleActivity, changes, provenance, flow, flowSteps],
   );
   const edges = useMemo(
     () => laid.edges.map((e) => {
       const fresh = graph.edges.find((g) => g.id === baseId(e.id));
-      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(baseId(e.id))?.level : undefined, label: lens === "architecture" ? edgePart(graph.edges.find((g) => g.id === baseId(e.id)), e.id)?.label ?? fresh?.label : undefined, faded: (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
+      return { ...e, data: { ...e.data!, throughput: fresh?.throughput ?? e.data!.throughput, errorRate: fresh?.errorRate ?? e.data!.errorRate, provisional: fresh?.provisional, risk: lens === "risk" ? edgeRisks?.get(baseId(e.id))?.level : undefined, label: lens === "architecture" ? edgePart(graph.edges.find((g) => g.id === baseId(e.id)), e.id)?.label ?? fresh?.label : undefined, faded: (flowEdges ? !flowEdges.has(e.id) : false) || (!!impact && !impact.edges.has(e.id)) || (simulating && !!highlight?.edgeIds && !highlight.edgeIds.includes(e.id)) } };
     }),
-    [laid.edges, graph.edges, impact, simulating, highlight, lens, edgeRisks],
+    [laid.edges, graph.edges, impact, simulating, highlight, lens, edgeRisks, flowEdges],
   );
   const [edgeSel, setEdgeSel] = useState<string | null>(null);
   const selEdgeRisk = edgeSel ? edgeRisks?.get(baseId(edgeSel)) : undefined;
@@ -335,6 +357,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
             return (await res.json()) as { ok: true; text: string } | { ok: false; message: string };
           }}
         />
+        {lens === "architecture" && graph.flows?.length ? <FlowPicker graph={graph} flows={graph.flows} activeId={flowId} onPick={(f) => setFlowId(f?.id ?? null)} /> : null}
         {files?.length && onJump && !selected && !touring && !simulating && !edgeSel ? <WorkMap files={files} graph={graph} onJump={onJump} now={workNow} /> : null}
         {files?.length && path.length > 0 && !touring && !simulating && !selected ? (() => {
           const f = filesFor(files, graph, path[path.length - 1]!);

@@ -129,8 +129,30 @@ export const ActivitySchema = z.object({
   since: z.string().optional(),
 });
 
+/** A named path through the architecture: where work enters, and what it touches, in order. */
+export const FlowStepSchema = z.object({
+  nodeId: z.string(),
+  /** what happens on the way in to this step ("writes", "HTTP", "sign-in"); empty for the first */
+  label: z.string().optional(),
+  evidence: z.array(EvidenceSchema),
+  /** high: the interaction is in the entry point's own file. medium: the service does it, the handler was not traced. low: declared, no link known */
+  confidence: z.enum(["high", "medium", "low"]),
+  inferred: z.boolean().optional(),
+});
+export const FlowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** what starts it: a route, a queue, a webhook, or the person who declared it */
+  trigger: z.string(),
+  source: z.enum(["static", "declared"]),
+  steps: z.array(FlowStepSchema).min(2).max(20),
+  /** declared flows only: names that match no component, or steps with no known link */
+  problems: z.array(z.string()).optional(),
+});
+
 export const GraphSchema = z.object({
   repo: z.string(),
+  flows: z.array(FlowSchema).max(60).optional(),
   activity: ActivitySchema.optional(),
   story: StorySchema.optional(),
   nodes: z.array(NodeSchema),
@@ -161,6 +183,7 @@ export type Narrative = z.infer<typeof NarrativeSchema>;
 export type TourStep = z.infer<typeof TourStepSchema>;
 export type Story = z.infer<typeof StorySchema>;
 export type Status = z.infer<typeof StatusSchema>;
+export type Flow = z.infer<typeof FlowSchema>;
 export type NodeKind = z.infer<typeof NodeKindSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
 export type TwinNode = z.infer<typeof NodeSchema>;

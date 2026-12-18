@@ -99,14 +99,14 @@ Deliberately off, not backlog: sending source code to a model for security analy
 
 ## Architecture view, flows and multiple applications (docs/prompts, started 2026-12-18)
 
-Built so far: roles, layers and the Architecture lens; interaction detectors with evidence; links to the exact data store or service (A1, done). The order below is the build order; each item names the prompt it belongs to. When one ships, delete its row and fix docs/ARCHITECTURE.md.
+Built so far: roles, layers and the Architecture lens; interaction detectors with evidence; links to the exact data store or service (A1, done); flows found in the code or declared in `.twin/flows.yml`, with the numbered picker (A5, done: see docs/FLOWS.md). The order below is the build order; each item names the prompt it belongs to. When one ships, delete its row and fix docs/ARCHITECTURE.md.
 
 | ID | Item | Prompt | Why open / what it needs |
 |---|---|---|---|
 | A2 | Lane titles and trust-boundary boxes on the canvas; route links around tiles instead of through them | 1 | The boundary only shows in each tile's subtitle; with a lane grid, links to a far lane pass behind tiles in between. Next up after flows start |
 | A3 | Optional AI refinement of "unclassified" blocks, on automatically when the AI keys are set | 1 | Decided 2026-12-18: rules first, AI on when keys exist, labelled inferred |
 | A4 | Detection gaps: where an env-configured address points, calls built from several strings, RPC / GraphQL / server actions | 1 | The regex rules cannot see them; needs per-framework rules or runtime traces (A7) |
-| A5 | Flows: model, static derivation, `.twin/flows.yml`, the Flow lens with numbered steps | 2 | Starts after A1 |
 | A6 | Rescan stored maps so older repos get roles and links | 1 | Old scans have none until scanned again; a bulk re-scan needs a cost decision |
+| A5b | Branching flows, and flows that start from a person (a page) rather than a route | 2 | Each flow is a straight line today |
 | A7 | Observed flows: keep per-edge aggregates from OTLP (caller, callee, route, db.system), never spans | 2 | Persistence contract change across 3 adapters |
 | A8 | Workspace, apps, cross-repo links, Landscape and Process views, OTLP metrics and an Operations panel (active users) | 3 | Pilot: sw-digital-twin with vaanam-web. Four PRs; see docs/prompts/03 |
