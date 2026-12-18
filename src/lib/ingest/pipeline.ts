@@ -8,6 +8,7 @@ import { buildGraph, enrich, mergeRaw } from "./builder";
 import { annotate } from "@/lib/architecture/classify";
 import { refineRoles, type Refinement } from "@/lib/architecture/refine";
 import { flowsFor } from "@/lib/flows/derive";
+import { parseWorkspace } from "@/lib/workspace/parse";
 import { fileCache } from "@/lib/narrate/cache";
 import { narrate, type NarrateResult } from "@/lib/narrate/narrate";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -111,6 +112,12 @@ export async function* analyzeDirectory(
     const refined = await refineRoles(graph, { private: opts.private, signal, generate: opts.refine });
     graph = refined.graph;
     if (refined.warning) warnings.push(refined.warning);
+    const wsText = await read(".twin/workspace.yml");
+    if (wsText) {
+      const w = parseWorkspace(wsText);
+      warnings.push(...w.errors);
+      if (w.workspace) graph = { ...graph, workspace: w.workspace };
+    }
     const f = await flowsFor(graph, read);
     warnings.push(...f.warnings);
     if (f.flows.length) graph = { ...graph, flows: f.flows };

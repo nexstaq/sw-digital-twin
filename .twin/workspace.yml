@@ -1,0 +1,18 @@
+# The pilot workspace: the two apps of the Nexstaq platform. This file says what EXISTS.
+# How they connect is found from the code and the telemetry, with evidence, and confirmed by a person.
+name: Nexstaq platform
+apps:
+  - id: twin
+    name: Digital twin
+    owner: siva
+    criticality: 2
+    repos: [nexstaq/sw-digital-twin]
+    environments:
+      - { name: production, url: "https://sw-digital-twin.vercel.app" }
+  - id: vaanam
+    name: Vaanam
+    owner: siva
+    criticality: 3
+    repos: [nexstaq/vaanam-web]
+    environments:
+      - { name: production, url: "https://vaanam-web.nexstaq.com" }

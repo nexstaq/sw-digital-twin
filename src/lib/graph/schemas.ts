@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkspaceSchema } from "@/lib/workspace/types";
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -152,6 +153,8 @@ export const FlowSchema = z.object({
 
 export const GraphSchema = z.object({
   repo: z.string(),
+  /** the workspace this repo declares in .twin/workspace.yml (it is the "home" repo); see src/lib/workspace */
+  workspace: WorkspaceSchema.optional(),
   flows: z.array(FlowSchema).max(60).optional(),
   activity: ActivitySchema.optional(),
   story: StorySchema.optional(),
