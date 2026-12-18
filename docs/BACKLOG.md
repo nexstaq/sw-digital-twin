@@ -96,3 +96,18 @@ Other docs describe how things work today; they should not carry their own to-do
 | S-9 | A nonce-based CSP to remove `unsafe-inline` (costs prerendering; revisit if the landing page goes dynamic) |
 
 Deliberately off, not backlog: sending source code to a model for security analysis (a separate decision for the repo owner).
+
+## Architecture view, flows and multiple applications (docs/prompts, started 2026-12-18)
+
+Built so far: roles, layers and the Architecture lens; interaction detectors with evidence. The order below is the build order; each item names the prompt it belongs to. When one ships, delete its row and fix docs/ARCHITECTURE.md.
+
+| ID | Item | Prompt | Why open / what it needs |
+|---|---|---|---|
+| A1 | Links between inner parts (a service to one table or topic), not only between top-level blocks | 1 | The builder lifts every link to top-level siblings, so a write to one table shows as "service to Data & messaging". Next up. Flows need it |
+| A2 | Lane titles and trust-boundary boxes on the canvas | 1 | The boundary only shows in each tile's subtitle today |
+| A3 | Optional AI refinement of "unclassified" blocks, on automatically when the AI keys are set | 1 | Decided 2026-12-18: rules first, AI on when keys exist, labelled inferred |
+| A4 | Detection gaps: where an env-configured address points, calls built from several strings, RPC / GraphQL / server actions | 1 | The regex rules cannot see them; needs per-framework rules or runtime traces (A7) |
+| A5 | Flows: model, static derivation, `.twin/flows.yml`, the Flow lens with numbered steps | 2 | Starts after A1 |
+| A6 | Rescan stored maps so older repos get roles and links | 1 | Old scans have none until scanned again; a bulk re-scan needs a cost decision |
+| A7 | Observed flows: keep per-edge aggregates from OTLP (caller, callee, route, db.system), never spans | 2 | Persistence contract change across 3 adapters |
+| A8 | Workspace, apps, cross-repo links, Landscape and Process views, OTLP metrics and an Operations panel (active users) | 3 | Pilot: sw-digital-twin with vaanam-web. Four PRs; see docs/prompts/03 |
