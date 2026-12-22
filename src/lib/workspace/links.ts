@@ -96,7 +96,7 @@ export function detectLinks(ws: Workspace, data: RepoData[], decisions: Record<s
     }
   }
   // declared by a person
-  for (const l of ws.links) add(l.from, l.to, l.kind, l.label ?? "declared link", "declared", "high", false, [{ repo: "", note: "Declared in .twin/workspace.yml" }]);
+  for (const l of ws.links ?? []) add(l.from, l.to, l.kind, l.label ?? "declared link", "declared", "high", false, [{ repo: "", note: "Declared in .twin/workspace.yml" }]);
 
   return [...found.values()].map((l) => {
     const d = decisions[l.id];

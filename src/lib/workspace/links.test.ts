@@ -72,6 +72,14 @@ links:
   });
 });
 
+describe("older stored maps", () => {
+  it("still work when the stored workspace predates declared links", () => {
+    const old = { ...ws } as Partial<typeof ws>;
+    delete old.links;
+    expect(detectLinks(old as typeof ws, [])).toEqual([]);
+  });
+});
+
 describe("declared links in the workspace file", () => {
   it("rejects a link to an application that is not declared, and a link to itself", () => {
     const base = "name: P\napps:\n  - { id: a, name: A, repos: [o/a] }\n";
