@@ -16,3 +16,6 @@ apps:
     repos: [nexstaq/vaanam-web]
     environments:
       - { name: production, url: "https://vaanam-web.nexstaq.com" }
+links:
+  # Vaanam sends its OpenTelemetry traces and active-user counts to the twin (see docs/LIVE-OPS.md)
+  - { from: vaanam, to: twin, label: "sends telemetry", kind: other }

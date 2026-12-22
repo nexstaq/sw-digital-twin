@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
+import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { liveEvents, pushLive } from "@/lib/live/store";
@@ -110,6 +111,13 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       const f = path.join(/*turbopackIgnore: true*/ dir(repo), "gate-overrides.json");
       const cur = await readJson<Record<string, GateOverride>>(f, {});
       if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
+      await writeJson(f, cur);
+    },
+    async getLinkDecisions(repo) { return readJson<Record<string, LinkDecision>>(path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json"), {}); },
+    async putLinkDecision(repo, id, d) {
+      const f = path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json");
+      const cur = await readJson<Record<string, LinkDecision>>(f, {});
+      if (d) cur[id] = d; else delete cur[id];
       await writeJson(f, cur);
     },
     async putRun(run) {

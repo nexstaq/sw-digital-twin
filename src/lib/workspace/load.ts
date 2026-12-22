@@ -2,9 +2,9 @@ import { authorizeRepo } from "@/lib/auth/viewer";
 import { parseRepo } from "@/lib/ingest/repo";
 import { persist } from "@/lib/persist";
 import { assemble, type WorkspaceView } from "./assemble";
-import { workspacesEnabled } from "./types";
+import { workspacesEnabled, type Workspace } from "./types";
 
-export type Loaded = { ok: true; view: WorkspaceView; setCookie?: string } | { ok: false; status: number; message: string };
+export type Loaded = { ok: true; view: WorkspaceView; declaration: Workspace; setCookie?: string } | { ok: false; status: number; message: string };
 
 /**
  * The workspace a home repository declares, as THIS request's viewer may see it. Every repository is checked with the same rule as
@@ -31,5 +31,5 @@ export async function loadWorkspace(req: Request, homeParam: string | null): Pro
       return snap ? { graph: snap.graph, sha: snap.sha } : null;
     },
   });
-  return { ok: true, view, setCookie: a.setCookie };
+  return { ok: true, view, declaration: homeGraph.workspace, setCookie: a.setCookie };
 }

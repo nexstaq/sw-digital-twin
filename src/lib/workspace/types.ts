@@ -14,6 +14,14 @@ export const AppSchema = z.object({
   environments: z.array(z.object({ name: z.string().min(1).max(40), url: z.string().url().max(200).optional() })).max(6).default([]),
 });
 
+/** A connection between two applications that a person states outright. */
+export const DeclaredLinkSchema = z.object({
+  from: Id,
+  to: Id,
+  label: z.string().trim().min(1).max(60).optional(),
+  kind: z.enum(["http", "event", "data", "ci", "other"]).default("http"),
+});
+
 /**
  * A workspace: the applications that make up one business system. Declared in `.twin/workspace.yml` in a "home" repository
  * (reviewable, versioned). The declaration says what exists; what connects it is found or confirmed later, with evidence.
@@ -21,10 +29,13 @@ export const AppSchema = z.object({
 export const WorkspaceSchema = z.object({
   name: z.string().min(1).max(80),
   apps: z.array(AppSchema).min(1).max(8),
+  /** connections a person states outright ("declared"): no evidence needed, and the file is the record of who said so */
+  links: z.array(DeclaredLinkSchema).max(30).default([]),
 });
 
 export type App = z.infer<typeof AppSchema>;
 export type Workspace = z.infer<typeof WorkspaceSchema>;
+export type DeclaredLink = z.infer<typeof DeclaredLinkSchema>;
 
 /** Most repositories one workspace may hold. Scans of N repositories are read from stored maps, so the cap bounds the work per request. */
 export const MAX_WORKSPACE_REPOS = 12;

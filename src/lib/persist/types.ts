@@ -11,6 +11,7 @@ import type { DomainEntry, FindingSet, Schedule } from "@/lib/security/types";
 import type { LiveEvent, LiveEventInput } from "@/lib/live/events";
 import type { Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
+import type { LinkDecision } from "@/lib/workspace/decisions";
 
 export interface SnapshotMeta { sha: string; committedAt?: string; createdAt: number }
 export interface Snapshot extends SnapshotMeta { graph: TwinGraph }
@@ -63,6 +64,9 @@ export interface Persist {
   /** a human's override past the gate, keyed by PR number; null removes it */
   getGateOverrides(repo: string): Promise<Record<string, GateOverride>>;
   putGateOverride(repo: string, prNumber: number, override: GateOverride | null): Promise<void>;
+  /** what people decided about detected cross-application links, kept with the workspace's home repo; null removes a decision. Stamped with who and when. */
+  getLinkDecisions(repo: string): Promise<Record<string, LinkDecision>>;
+  putLinkDecision(repo: string, linkId: string, decision: LinkDecision | null): Promise<void>;
   /** one simulation/authorised run's audit log, kept past the run itself so a compliance report can re-verify it later (Z3, B19) */
   putRun(run: StoredRun): Promise<void>;
   getRun(repo: string, runId: string): Promise<StoredRun | null>;

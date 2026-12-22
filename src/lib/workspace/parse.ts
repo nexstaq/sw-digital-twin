@@ -14,6 +14,10 @@ export function parseWorkspace(text: string): { workspace?: Workspace; errors: s
   const errors: string[] = [];
   const ids = new Set<string>();
   for (const a of ws.apps) { if (ids.has(a.id)) errors.push(`Two applications share the id "${a.id}".`); ids.add(a.id); }
+  for (const l of ws.links) {
+    if (!ids.has(l.from) || !ids.has(l.to)) errors.push(`A declared link names an application that is not declared: ${l.from} to ${l.to}.`);
+    else if (l.from === l.to) errors.push(`A declared link goes from "${l.from}" to itself.`);
+  }
   const repos = new Set(ws.apps.flatMap((a) => a.repos));
   if (repos.size > MAX_WORKSPACE_REPOS) errors.push(`A workspace holds at most ${MAX_WORKSPACE_REPOS} repositories; this one lists ${repos.size}.`);
   return errors.length ? { errors } : { workspace: ws, errors: [] };

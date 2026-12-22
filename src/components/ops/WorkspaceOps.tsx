@@ -90,6 +90,7 @@ export function WorkspaceOps() {
   return (
     <main className="mx-auto min-h-dvh max-w-5xl px-5 py-6">
       <a href={home ? `/scan?repo=${encodeURIComponent(home)}` : "/repos"} className="inline-flex items-center gap-1.5 text-xs text-ink-dim hover:text-ink"><ArrowLeft size={12} aria-hidden /> Back to the map</a>
+      {home && <a href={`/workspace/landscape?home=${encodeURIComponent(home)}`} className="ml-4 inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-accent hover:bg-raised" data-testid="to-landscape">Landscape: how the applications connect</a>}
       <h1 className="mt-3 text-xl font-semibold">{state.data?.name ?? "Workspace"}</h1>
       <p className="text-xs text-ink-faint">Mission control: every application, how many people are using it, and how it is doing.{state.data && ` Last ${state.data.hours} h · refreshes every 10 s.`}</p>
 

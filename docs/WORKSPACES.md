@@ -38,6 +38,20 @@ Access is decided per repository by the same check its own map uses (`authorizeR
 - A repository you cannot read is never queried: its application shows as "you can't see this application", or, if it has other repositories, they show and a line says some were left out. Its service names and numbers are not in the page or the API response (tested signed out and signed in).
 - A workspace with nothing reporting shows dashes, not zeros.
 
+## See it: the Landscape
+
+`/workspace/landscape?home=owner/name` draws each application as a box and the links between them as arrows. Every link says how we know:
+
+- **Found in the code**: a call in one application's repository to a hostname that is, or is a subdomain of, another application's declared environment address. The evidence is the file and line.
+- **Seen in traces**: a service of one application called another application's address (needs telemetry; see LIVE-OPS.md). A link seen only in traces is allowed, and says so.
+- **Declared**: stated under `links:` in `.twin/workspace.yml` (`from`, `to`, optional `label`, `kind`). Changing one means editing the file.
+
+Found links wait in a review queue. Someone with **push access to the home repository** can confirm, reject, or reword one. The decision is kept with the home repository together with **who decided and when**, and shows in the details panel. Rejected links leave the map but stay listed, and can be put back.
+
+Viewer scoping: evidence is read only from repositories the viewer can read. A restricted repository adds no call, hostname or count, and a link only its code showed does not appear. To decide a link you must be able to see it.
+
+Limits, not hidden: shared packages, shared stores or topics, CI links and event contracts are not detected yet (backlog A8b2). Links are not risk-rated yet (A8c2).
+
 ## Names
 Blocks of different repositories can share an id (`pkg:.`). Across a workspace they are written `owner/name::id` (`src/lib/workspace/types.ts: refId, splitRef`).
 

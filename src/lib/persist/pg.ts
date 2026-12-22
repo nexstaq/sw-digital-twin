@@ -1,6 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
+import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { cleanPath, LIVE_RETAIN_MS, type LiveEvent } from "@/lib/live/events";
@@ -43,6 +44,7 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.agent_allowlist (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.gate_policy (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.gate_overrides (repo text PRIMARY KEY, data jsonb NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.link_decisions (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.access (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.schedules (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.findings (repo text PRIMARY KEY, data jsonb NOT NULL)`,
@@ -291,6 +293,18 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
       const cur = (r[0]?.data as Record<string, GateOverride> | undefined) ?? {};
       if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
       await sql(`INSERT INTO ${t("gate_overrides")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(cur)]);
+    },
+    async getLinkDecisions(repo) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("link_decisions")} WHERE repo = $1`, [k(repo)]);
+      return (r[0]?.data as Record<string, LinkDecision> | undefined) ?? {};
+    },
+    async putLinkDecision(repo, id, d) {
+      await init();
+      const r = await sql(`SELECT data FROM ${t("link_decisions")} WHERE repo = $1`, [k(repo)]);
+      const cur = (r[0]?.data as Record<string, LinkDecision> | undefined) ?? {};
+      if (d) cur[id] = d; else delete cur[id];
+      await sql(`INSERT INTO ${t("link_decisions")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(cur)]);
     },
     async putRun(run) {
       await init();

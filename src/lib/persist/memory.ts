@@ -1,5 +1,6 @@
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
+import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
@@ -51,6 +52,7 @@ export function memoryPersist(): Persist {
   const recs = new Map<string, Recording[]>();
   const gatePolicy = new Map<string, GatePolicy>();
   const gateOverrides = new Map<string, Record<string, GateOverride>>();
+  const linkDecisions = new Map<string, Record<string, LinkDecision>>();
   const runs = new Map<string, Map<string, StoredRun>>();
   const k = (r: string) => r.toLowerCase();
   return {
@@ -96,6 +98,12 @@ export function memoryPersist(): Persist {
       const cur = { ...(gateOverrides.get(k(repo)) ?? {}) };
       if (o) cur[String(prNumber)] = structuredClone(o); else delete cur[String(prNumber)];
       gateOverrides.set(k(repo), cur);
+    },
+    async getLinkDecisions(repo) { return structuredClone(linkDecisions.get(k(repo)) ?? {}); },
+    async putLinkDecision(repo, id, d) {
+      const cur = { ...(linkDecisions.get(k(repo)) ?? {}) };
+      if (d) cur[id] = structuredClone(d); else delete cur[id];
+      linkDecisions.set(k(repo), cur);
     },
     async putRun(run) { (runs.get(k(run.repo)) ?? runs.set(k(run.repo), new Map()).get(k(run.repo))!).set(run.runId, structuredClone(run)); },
     async getRun(repo, runId) { return structuredClone(runs.get(k(repo))?.get(runId) ?? null); },

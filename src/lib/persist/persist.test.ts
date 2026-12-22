@@ -102,6 +102,19 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(await p.getGateOverrides("acme/shop")).toEqual({ "9": o2 });
     expect(await p.getGateOverrides("other/repo")).toEqual({});
   });
+  it("stores link decisions per workspace repo with who and when, and null removes one", async () => {
+    const p = make();
+    expect(await p.getLinkDecisions("acme/home")).toEqual({});
+    const d1 = { status: "confirmed" as const, label: "Sends orders", by: "ada", at: 1 };
+    await p.putLinkDecision("Acme/Home", "shop>vault:http", d1);
+    expect(await p.getLinkDecisions("acme/home")).toEqual({ "shop>vault:http": d1 });
+    const d2 = { status: "rejected" as const, by: "grace", at: 2 };
+    await p.putLinkDecision("acme/home", "a>b:http", d2);
+    expect(await p.getLinkDecisions("acme/home")).toEqual({ "shop>vault:http": d1, "a>b:http": d2 });
+    await p.putLinkDecision("acme/home", "shop>vault:http", null);
+    expect(await p.getLinkDecisions("acme/home")).toEqual({ "a>b:http": d2 });
+    expect(await p.getLinkDecisions("other/repo")).toEqual({});
+  });
   it("stores overrides per repo (case-insensitive) and replaces them wholesale", async () => {
     const p = make();
     expect(await p.getOverrides("acme/shop")).toEqual({});

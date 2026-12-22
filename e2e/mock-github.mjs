@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 }
 `);
 mkdirSync(path.join(work, ".twin"), { recursive: true });
-writeFileSync(path.join(work, ".twin/workspace.yml"), "name: Acme platform\napps:\n  - { id: shop, name: Shop, owner: alice, criticality: 3, repos: [acme/flows] }\n  - { id: vault, name: Vault, repos: [acme/vault] }\n");
+writeFileSync(path.join(work, ".twin/workspace.yml"), "name: Acme platform\napps:\n  - { id: shop, name: Shop, owner: alice, criticality: 3, repos: [acme/flows] }\n  - { id: vault, name: Vault, repos: [acme/vault], environments: [{ name: production, url: \"https://api.acme-ledger.io\" }] }\nlinks:\n  - { from: vault, to: shop, label: \"sends receipts\", kind: other }\n");
 git("add", "-A"); git("commit", "-qm", "ledger route and workspace");
 const FLOWS_SHA = git("rev-parse", "HEAD").trim();
 const flowsTarball = execFileSync("git", ["-C", work, "archive", "--format=tar.gz", `--prefix=acme-${FLOWS_SHA.slice(0, 7)}/`, "HEAD"], { maxBuffer: 1 << 26 });
