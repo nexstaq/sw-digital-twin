@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GraphSchema } from "@/lib/graph/schemas";
 import type { TwinGraph, TwinNode } from "@/lib/graph/types";
-import { declaredFlows, deriveFlows, flowsFor } from "./derive";
+import { declaredFlows, deriveFlows, flowsFor, importReach } from "./derive";
 
 const n = (id: string, o: Partial<TwinNode> = {}): TwinNode => ({ id, level: 0, kind: "service", label: id, summary: "", state: "unknown", score: 0.5, spark: [], reasons: [], evidence: [{ path: "." }], criticality: 2, ...o });
 const g: TwinGraph = {
@@ -97,5 +97,57 @@ describe("flowsFor", () => {
   });
   it("is empty and quiet with no file and no derivable flow", async () => {
     expect(await flowsFor({ ...g, edges: [] }, async () => null)).toEqual({ flows: [], warnings: [] });
+  });
+});
+
+describe("flows through imported files", () => {
+  // a route that only calls a library; the library writes to the database. Another route reaches only a shared hub.
+  const files: Record<string, string> = {
+    "app/api/pay/route.ts": 'import { charge } from "@/lib/billing";\nexport async function POST() { return charge(); }',
+    "src/lib/billing.ts": 'import { db } from "./db";\nexport const charge = () => db.query("insert into x");',
+    "src/lib/db.ts": "export const db = {};",
+    "app/api/a/route.ts": 'import { hub } from "@/lib/hub";', "app/api/b/route.ts": 'import { hub } from "@/lib/hub";',
+    "app/api/c/route.ts": 'import { hub } from "@/lib/hub";', "app/api/d/route.ts": 'import { hub } from "@/lib/hub";',
+    "src/lib/hub.ts": "export const hub = 1;",
+  };
+  const read = async (p: string) => files[p] ?? null;
+  const gi: TwinGraph = {
+    repo: "a/b", deploys: [],
+    nodes: [
+      n("pkg:.", { label: "shop" }),
+      n("ds:pg", { level: 1, parentId: "cl:data", kind: "datastore", label: "PostgreSQL" }),
+      ...["pay", "a", "b", "c", "d"].map((r) => n(`route:${r}`, { level: 1, parentId: "pkg:.", kind: "endpoint", role: "api", label: `POST /api/${r}`, evidence: [{ path: `app/api/${r}/route.ts`, lines: "1" }] })),
+    ],
+    edges: [{ id: "e0", from: "pkg:.", to: "cl:data", kind: "writes", throughput: 0.4, errorRate: 0, parts: [
+      { from: "pkg:.", to: "ds:pg", kind: "writes", label: "writes", evidence: [{ path: "src/lib/billing.ts", lines: "2" }] },
+      { from: "pkg:.", to: "ds:pg", kind: "reads", label: "reads", evidence: [{ path: "src/lib/hub.ts", lines: "1" }] },
+    ] }],
+  };
+
+  it("follows relative and @/ imports, up to two hops", async () => {
+    const reach = await importReach(gi, read);
+    expect(reach.get("app/api/pay/route.ts")).toEqual(expect.arrayContaining(["src/lib/billing.ts", "src/lib/db.ts"]));
+  });
+  it("shows a flow through the library as medium confidence, naming the file it came from", async () => {
+    const reach = await importReach(gi, read);
+    const f = deriveFlows(gi, reach).find((x) => x.name === "POST /api/pay")!;
+    const step = f.steps[2];
+    expect(step).toMatchObject({ nodeId: "ds:pg", confidence: "medium" });
+    expect(step.label).toContain("via src/lib/billing.ts");
+    expect(step.evidence[0].path).toBe("src/lib/billing.ts");
+  });
+  it("ignores a shared file that most routes import: it says nothing about any one flow", async () => {
+    const reach = await importReach(gi, read);
+    expect(deriveFlows(gi, reach).map((x) => x.name)).toEqual(["POST /api/pay"]);
+  });
+  it("prefers what the route's own file shows, and does nothing without a reader result", async () => {
+    expect(deriveFlows(g, new Map([["app/api/orders/route.ts", ["src/auth.ts"]]])).find((x) => x.name === "POST /api/orders")!.steps.every((x) => x.confidence === "high")).toBe(true);
+    expect((await importReach(gi, async () => null)).size).toBe(0);
+  });
+  it("stays inside the repository: it never follows a package or a path that climbs out", async () => {
+    const seen: string[] = [];
+    await importReach(gi, async (p) => { seen.push(p); return p === "app/api/pay/route.ts" ? 'import x from "lodash"; import y from "../../../../etc/passwd";' : null; });
+    expect(seen.some((p) => p.includes("lodash"))).toBe(false);
+    expect(seen.some((p) => p.startsWith("..") || p.startsWith("/"))).toBe(false);
   });
 });

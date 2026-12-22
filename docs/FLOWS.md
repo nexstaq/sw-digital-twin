@@ -8,7 +8,9 @@ A flow is a named path through the architecture: where work enters, then what it
 - a webhook route → the service → what the webhook file does;
 - a queue consumer → the service → what the consumer file does.
 
-Links are attributed to a package, not to one handler. So an interaction in some other file is **not** claimed for the route, and a route whose own file shows nothing gets no flow. This is deliberate: a flow you cannot trace to a file would be a guess dressed as a fact. At most 12 are kept, longest first.
+Links are attributed to a package, not to one handler. So an interaction in some other file is **not** claimed for the route when the route's own file shows it. When the route's own file shows nothing (most real handlers call into a library), the scan follows its local imports, **up to two hops** (relative paths and the `@/` alias only; never packages, never outside the repo), and uses what it finds there. Those steps are **medium** confidence and say which file they came from (`writes · via src/lib/billing.ts`), because an import is not proof the handler calls that code. A file that most routes reach (persistence, auth, a shared client) is ignored, since it would make every route look the same. A route that reaches nothing specific gets no flow: a flow you cannot trace to a file would be a guess dressed as a fact. At most 12 are kept, longest first.
+
+On this repository (70 routes, all calling shared libraries) the same-file rule found none; with imports it finds three, each naming the library file.
 
 **Declared** in `.twin/flows.yml` in the repo:
 
@@ -25,7 +27,7 @@ Names are matched ignoring case against a block's name, its plain-English name, 
 - a route and the service that contains it need no link.
 
 ## What a step says
-Each step has a label (writes, HTTP, sign-in, handled by …), the evidence rows, a confidence (high: in the entry point's own file or a known link; low: declared with no known link) and an "inferred" tag when the underlying link is a guess.
+Each step has a label (writes, HTTP, sign-in, handled by …), the evidence rows, a confidence (high: in the entry point's own file or a known link; medium: found in a file the entry point imports; low: declared with no known link) and an "inferred" tag when the underlying link is a guess.
 
 ## Confirmed by telemetry (observed)
 When OpenTelemetry traces reach `/api/otlp/v1/traces`, each step of a flow shows **seen** or **not seen** for the last 24 hours, and the flow says "3 of 4 steps seen" or "All 4 steps seen". With no telemetry at all it says so and shows nothing as seen or not seen: a repo that sends nothing proves nothing.
