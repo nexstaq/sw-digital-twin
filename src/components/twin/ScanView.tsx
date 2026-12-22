@@ -238,7 +238,15 @@ export function ScanView() {
       {error && (
         <div role="alert" className="flex gap-2 rounded-xl border border-failing/50 bg-failing/10 p-3 text-sm text-failing">
           <TriangleAlert size={16} className="mt-0.5 shrink-0" />
-          <div>{error}{/sign in/i.test(error) && <a href={`/signin?returnTo=${encodeURIComponent(`/scan?repo=${input.trim()}`)}`} className="mt-2 block font-medium underline">Sign in with GitHub</a>}</div>
+          <div>
+            {error}
+            {/sign in/i.test(error) && (
+              <>
+                <a href={`/signin?returnTo=${encodeURIComponent(`/scan?repo=${input.trim()}`)}`} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-medium text-void no-underline" data-testid="scan-signin">Sign in with GitHub</a>
+                <span className="mt-2 block text-xs text-ink-dim">You&apos;ll come straight back and this repository will be mapped. Only repositories your GitHub account can read are shown to you.</span>
+              </>
+            )}
+          </div>
         </div>
       )}
       {graph && graph.nodes.length === 0 && !running && !error && (

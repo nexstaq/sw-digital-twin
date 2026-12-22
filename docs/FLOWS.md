@@ -55,3 +55,7 @@ What is kept: per 5 minutes, per link, the request and error rate and the p95 la
 - Observed links that static analysis missed ("observed only") are not drawn on the map yet.
 - A flow's steps are not checked in order, only each one for being seen.
 - Flows across several repos (backlog A8). Branching flows (A5b).
+
+## When no flow can be traced
+
+The Architecture lens then shows a small **No flows traced** panel instead of the picker. It says why (nothing on the map showed what a route touches, and a guessed path would look like a fact), and offers a **draft `.twin/flows.yml` built from the map's own blocks**: up to three routes, each with the service that contains it and the first data store or outside service. Copy it, edit it, commit it, rescan. The draft names only blocks that exist and does not claim a route calls the data store; a step with no known link shows as "declared, no link known" until telemetry or code confirms it. A map scanned before flows existed shows the same panel: rescan it.

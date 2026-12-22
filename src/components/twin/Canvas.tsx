@@ -9,6 +9,7 @@ import { childrenOf, nodeById } from "@/lib/graph/fixture";
 import { laneLayout } from "@/lib/architecture/classify";
 import { displayEdges, visibleNodes } from "@/lib/architecture/view";
 import { FlowPicker } from "./FlowPicker";
+import { NoFlows } from "./NoFlows";
 import { blastRadius } from "@/lib/graph/blast";
 import { parsePath, pathSearch } from "@/lib/graph/path";
 import { displayName } from "@/lib/graph/display";
@@ -358,6 +359,7 @@ function Inner({ graph: realGraph, incident, anchor, headerExtra, nodeEditor, mo
           }}
         />
         {lens === "architecture" && graph.flows?.length ? <FlowPicker graph={graph} flows={graph.flows} activeId={flowId} onPick={(f) => setFlowId(f?.id ?? null)} /> : null}
+        {lens === "architecture" && !graph.flows?.length && graph.nodes.length > 0 ? <NoFlows graph={graph} /> : null}
         {files?.length && onJump && !selected && !touring && !simulating && !edgeSel ? <WorkMap files={files} graph={graph} onJump={onJump} now={workNow} /> : null}
         {files?.length && path.length > 0 && !touring && !simulating && !selected ? (() => {
           const f = filesFor(files, graph, path[path.length - 1]!);
