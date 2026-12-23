@@ -121,3 +121,24 @@ function hasCycle(steps: Step[], handoffs: Handoff[]): boolean {
   };
   return steps.some((s) => visit(s.id));
 }
+
+const q = (s: string) => JSON.stringify(s); // a JSON string is a valid YAML double-quoted string, so any text is safe to write
+const flow = (o: Record<string, string | undefined>) => `{ ${Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${q(v!)}`).join(", ")} }`;
+
+/**
+ * Processes -> the text of `.twin/process.yml`. One step or handoff per line so a change reads cleanly in a diff.
+ * Defaults (kind: http) are written out only when they differ, so what is written reads as what was meant.
+ * Always parses back to the same processes (see the round-trip test).
+ */
+export function serializeProcesses(processes: Process[]): string {
+  const out = ["# Processes across this workspace's repositories. Edited with the workbench; safe to edit by hand.", "processes:"];
+  for (const p of processes) {
+    out.push(`  - id: ${q(p.id)}`, `    name: ${q(p.name)}`, "    steps:");
+    for (const s of p.steps) out.push(`      - ${flow({ id: s.id, name: s.name, repo: s.repo, block: s.block, kind: s.kind === "http" ? undefined : s.kind })}`);
+    if (p.handoffs.length) {
+      out.push("    handoffs:");
+      for (const h of p.handoffs) out.push(`      - ${flow({ from: h.from, to: h.to, kind: h.kind === "http" ? undefined : h.kind, label: h.label, carries: h.carries })}`);
+    } else out.push("    handoffs: []");
+  }
+  return out.join("\n") + "\n";
+}

@@ -53,7 +53,10 @@ export function blockMatches(spec: string, b: Block): boolean {
 
 const slug = (repo: string) => repo.split("/")[1]?.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "repo";
 
-export async function computeProcess(view: WorkspaceView, home: string, links: CrossLink[]): Promise<ProcessPayload> {
+interface Loaded { env: Env; repos: ProcessPayload["repos"]; notes: string[]; handoffs: HandoffCheck[]; unmatched: Unmatched[]; contracts: Map<string, StoredContracts | null> }
+
+/** everything computed from what this viewer may read: stored contracts, the handoffs found between repositories, and their reviews */
+async function load(view: WorkspaceView, home: string, links: CrossLink[]): Promise<Loaded> {
   const store = persist();
   const appOf = new Map<string, string>();
   const statusOf = new Map<string, string>();
@@ -78,15 +81,41 @@ export async function computeProcess(view: WorkspaceView, home: string, links: C
   const { handoffs: found, unmatched } = pairHandoffs(withData.map((repo) => ({ repo, blocks: contracts.get(repo)!.blocks })));
   const decisions = Object.fromEntries(Object.entries(await store.getLinkDecisions(home)).filter(([id]) => id.startsWith("shape:")));
   const handoffs = applyDecisions(found, decisions);
+  return { env: { appOf, statusOf, contracts, handoffs, links }, repos, notes, handoffs, unmatched, contracts };
+}
 
-  const home_ = contracts.get(home);
-  const declared = home_?.processes ?? [];
-  const problems = home_?.problems ?? [];
+export async function computeProcess(view: WorkspaceView, home: string, links: CrossLink[]): Promise<ProcessPayload> {
+  const l = await load(view, home, links);
+  const home_ = l.contracts.get(home);
+  const processes: ProcessViewData[] = (home_?.processes ?? []).map((p) => viewProcess(p, l.env));
+  if (!processes.length) { const d = detectedProcess(l.handoffs); if (d) processes.push(d); }
+  return { name: view.name, home, processes, handoffs: l.handoffs, unmatched: l.unmatched.slice(0, MAX_UNMATCHED), problems: home_?.problems ?? [], repos: l.repos, notes: l.notes };
+}
 
-  const processes: ProcessViewData[] = declared.map((p) => viewProcess(p, { appOf, statusOf, contracts, handoffs, links }));
-  if (!processes.length) { const d = detectedProcess(handoffs); if (d) processes.push(d); }
+/** a process being drafted in the workbench, placed against what this viewer may read; nothing is stored */
+export async function previewProcess(view: WorkspaceView, home: string, links: CrossLink[], draft: Process): Promise<{ process: ProcessViewData; handoffs: HandoffCheck[] }> {
+  const l = await load(view, home, links);
+  const process = viewProcess(draft, l.env);
+  const used = new Set(process.handoffs.flatMap((h) => h.checks));
+  return { process, handoffs: l.handoffs.filter((h) => used.has(h.id)) };
+}
 
-  return { name: view.name, home, processes, handoffs, unmatched: unmatched.slice(0, MAX_UNMATCHED), problems, repos, notes };
+export interface Candidate { spec: string; name: string; kind: Block["kind"]; where: string }
+/** the blocks a step could point at, per repository the viewer can read, and the processes already declared in the home repository */
+export async function candidatesFor(view: WorkspaceView, home: string): Promise<{ repos: { repo: string; app: string; blocks: Candidate[] }[]; declared: Process[] }> {
+  const store = persist();
+  const out: { repo: string; app: string; blocks: Candidate[] }[] = [];
+  for (const a of view.apps) for (const r of a.repos) {
+    if (r.status !== "ok" || out.some((o) => o.repo === r.repo)) continue;
+    const c = await store.getContracts(r.repo).catch(() => null);
+    const blocks = (c?.blocks ?? []).slice(0, 400).map((b): Candidate => {
+      const http = /^http:(\S+) (.*)$/.exec(b.key);
+      return { spec: http ? `${http[1]} ${http[2]}` : b.key, name: b.name, kind: b.kind, where: `${b.path}:${b.lines}` };
+    });
+    // a route and its callers share a key; list each key once
+    out.push({ repo: r.repo, app: a.id, blocks: blocks.filter((b, i) => blocks.findIndex((x) => x.spec === b.spec && x.kind === b.kind) === i) });
+  }
+  return { repos: out, declared: (await store.getContracts(home).catch(() => null))?.processes ?? [] };
 }
 
 interface Env { appOf: Map<string, string>; statusOf: Map<string, string>; contracts: Map<string, StoredContracts | null>; handoffs: HandoffCheck[]; links: CrossLink[] }

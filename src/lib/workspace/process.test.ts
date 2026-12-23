@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProcess } from "./process";
+import { parseProcess, serializeProcesses, type Process } from "./process";
 import { parseWorkspace } from "./parse";
 
 const ws = parseWorkspace(`name: P
@@ -101,5 +101,23 @@ describe("parseProcess", () => {
     expect(parseProcess("processes:\n  - { id: '../x', name: P, steps: [{ id: a, name: A, kind: manual }] }\n").errors).toHaveLength(1);
     expect(parseProcess("processes:\n  - { id: p, name: P, steps: [{ id: a, name: A, repo: '../../etc/passwd' }] }\n").errors).toHaveLength(1);
     expect(parseProcess("processes:\n  - { id: p, name: P, steps: [{ id: a, name: A, kind: smoke-signal }] }\n").errors).toHaveLength(1);
+  });
+});
+
+describe("serializeProcesses", () => {
+  it("writes text that parses back to the same processes, including awkward characters", () => {
+    const processes: Process[] = [{
+      id: "order", name: 'Order: "to" ledger # 1',
+      steps: [
+        { id: "a", name: "Check: out", repo: "acme/web", block: "POST /api/orders/{id}", kind: "http" },
+        { id: "b", name: "Queue", repo: "acme/api", block: "queue:orders", kind: "queue" },
+        { id: "c", name: "Finance signs off", kind: "manual" },
+      ],
+      handoffs: [{ from: "a", to: "b", kind: "queue", label: "it's sent", carries: "OrderPlaced" }, { from: "b", to: "c", kind: "manual" }],
+    }, { id: "solo", name: "Solo", steps: [{ id: "x", name: "X", repo: "acme/web", kind: "http" }], handoffs: [] }];
+    const text = serializeProcesses(processes);
+    expect(parseProcess(text).errors).toEqual([]);
+    expect(parseProcess(text).processes).toEqual(processes);
+    expect(text).not.toContain("kind: \"http\"");
   });
 });

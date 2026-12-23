@@ -15,23 +15,23 @@ const homeFromUrl = () => new URLSearchParams(window.location.search).get("home"
 
 type Payload = ProcessPayload & { apps: { id: string; name: string }[]; canEdit: boolean };
 
-const VERDICT: Record<Verdict, { color: string; text: string }> = {
+export const VERDICT: Record<Verdict, { color: string; text: string }> = {
   match: { color: "#2dd4a0", text: "Match" },
   compatible: { color: "#7dd3c0", text: "Compatible" },
   unknown: { color: "#f5b83d", text: "Not proven" },
   mismatch: { color: "#ff6b6b", text: "Mismatch" },
 };
 const STATUS_COLOR = { declared: "#a78bfa", broken: "#ff6b6b", hidden: "#8fa0ba", unchecked: "#8fa0ba" } as const;
-const STATUS_TEXT = { found: "Found in the code", declared: "Declared, not seen in the code", broken: "Broken: a step it needs is missing", hidden: "Hidden: not visible to you", unchecked: "Could not be checked yet" } as const;
-const STEP_TEXT: Record<StepView["status"], string> = { found: "Found in the code", "repo-only": "Repository (no block named)", "not-found": "Not found in the code", restricted: "Not visible to you", "not-scanned": "Not scanned for data shapes", manual: "A person does this", outside: "Not part of this workspace" };
+export const STATUS_TEXT = { found: "Found in the code", declared: "Declared, not seen in the code", broken: "Broken: a step it needs is missing", hidden: "Hidden: not visible to you", unchecked: "Could not be checked yet" } as const;
+export const STEP_TEXT: Record<StepView["status"], string> = { found: "Found in the code", "repo-only": "Repository (no block named)", "not-found": "Not found in the code", restricted: "Not visible to you", "not-scanned": "Not scanned for data shapes", manual: "A person does this", outside: "Not part of this workspace" };
 const REVIEW_TEXT = { unreviewed: "Not reviewed", confirmed: "Confirmed", rejected: "Rejected", stale: "Changed since it was reviewed" } as const;
 const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "-");
 const when = (t: number) => new Date(t).toLocaleString();
-const edgeId = (h: ProcessHandoffView) => `${h.from}>${h.to}:${h.kind}`;
-const colorOf = (h: ProcessHandoffView) => (h.status === "found" && h.verdict ? VERDICT[h.verdict].color : h.status === "found" ? "#4da3ff" : STATUS_COLOR[h.status as keyof typeof STATUS_COLOR] ?? "#8fa0ba");
+export const edgeId = (h: ProcessHandoffView) => `${h.from}>${h.to}:${h.kind}`;
+export const colorOf = (h: ProcessHandoffView) => (h.status === "found" && h.verdict ? VERDICT[h.verdict].color : h.status === "found" ? "#4da3ff" : STATUS_COLOR[h.status as keyof typeof STATUS_COLOR] ?? "#8fa0ba");
 
 // ------------------------------------------------------------------ the diagram
-interface StepData extends Record<string, unknown> { step: StepView; appName?: string; active: boolean }
+export interface StepData extends Record<string, unknown> { step: StepView; appName?: string; active: boolean; editable?: boolean }
 function StepNode({ data }: NodeProps<Node<StepData>>) {
   const { step, appName, active } = data;
   const hidden = step.status === "restricted";
@@ -39,8 +39,8 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
   return (
     <div style={{ width: STEP_W, height: STEP_H }} data-testid={`process-step-${step.id}`}
       className={`overflow-hidden rounded-xl border bg-surface p-3 shadow-lg ${active ? "border-accent" : bad ? "border-failing" : "border-line"}`}>
-      <Handle type="target" position={Position.Left} style={{ opacity: 0 }} isConnectable={false} />
-      <Handle type="source" position={Position.Right} style={{ opacity: 0 }} isConnectable={false} />
+      <Handle type="target" position={Position.Left} style={data.editable ? { width: 14, height: 14, background: "#4da3ff", border: "2px solid #0b1220" } : { opacity: 0 }} isConnectable={!!data.editable} />
+      <Handle type="source" position={Position.Right} style={data.editable ? { width: 14, height: 14, background: "#4da3ff", border: "2px solid #0b1220" } : { opacity: 0 }} isConnectable={!!data.editable} />
       <div className="flex items-baseline gap-2">
         <span className="truncate text-sm font-semibold text-ink">{step.name}</span>
         {appName && <span className="shrink-0 rounded-full bg-raised px-1.5 py-0.5 text-[10px] text-ink-dim">{appName}</span>}
@@ -56,7 +56,7 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
   );
 }
 
-interface HandoffData extends Record<string, unknown> { h: ProcessHandoffView; from: { x: number; y: number }; to: { x: number; y: number }; offset: number; selected: boolean }
+export interface HandoffData extends Record<string, unknown> { h: ProcessHandoffView; from: { x: number; y: number }; to: { x: number; y: number }; offset: number; selected: boolean }
 function HandoffEdge({ data }: EdgeProps<Edge<HandoffData>>) {
   const { h, from, to, offset, selected } = data!;
   const a = leavePoint(from, to, 8, STEP_W, STEP_H), b = leavePoint(to, from, 8, STEP_W, STEP_H);
@@ -81,10 +81,10 @@ function HandoffEdge({ data }: EdgeProps<Edge<HandoffData>>) {
     </>
   );
 }
-const nodeTypes = { step: StepNode };
-const edgeTypes = { handoff: HandoffEdge };
+export const nodeTypes = { step: StepNode };
+export const edgeTypes = { handoff: HandoffEdge };
 
-function Refit({ when: w }: { when: string }) {
+export function Refit({ when: w }: { when: string }) {
   const { fitView } = useReactFlow();
   useEffect(() => { const t = setTimeout(() => void fitView({ padding: 0.25, duration: 200 }), 60); return () => clearTimeout(t); }, [w, fitView]);
   return null;
@@ -142,6 +142,7 @@ export function ProcessView() {
           <h1 className="text-sm font-semibold text-ink">{data?.name ?? "Process"}</h1>
           <p className="text-[11px] text-ink-faint">How the repositories hand data to each other, and whether what is sent matches what is expected.</p>
         </div>
+        {home && <a href={`/workspace/process/edit?home=${encodeURIComponent(home)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-accent hover:bg-raised" data-testid="to-workbench">Edit in the workbench</a>}
         {data && data.processes.length > 1 && (
           <div className="flex gap-1" role="tablist" aria-label="Processes">
             {data.processes.map((p) => <button key={p.id} role="tab" aria-selected={p.id === process?.id} onClick={() => { setPid(p.id); setSel(null); }} className={`rounded-lg px-2.5 py-1 text-xs ${p.id === process?.id ? "bg-raised text-ink" : "text-ink-dim hover:text-ink"}`}>{p.name}</button>)}

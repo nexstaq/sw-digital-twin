@@ -69,3 +69,14 @@ Behind `TWIN_WORKSPACES=1`. A scan now also reads data shapes (routes, calls, qu
 - Viewer scoping is the same as the Landscape: contracts of a repository you cannot read are never loaded, and a hidden step shows only that it is hidden.
 - **Confirm / reject** needs push access to the home repository and a handoff you can see. The decision records who, when and the comparison fingerprint; if the code changes the comparison, the review shows as "changed since it was reviewed". Confirming an unproven handoff records that you vouch for it; it stays "not proven".
 - Scans made before this feature have no stored shapes. The page says "rescan needed" for them.
+
+## The workbench (`/workspace/process/edit?home=owner/name`)
+
+Behind `TWIN_WORKSPACES=1`. Edits the processes of `.twin/process.yml` and shows, while you edit, what the code says about each step and handoff.
+
+- **Steps:** pick a repository (only ones you can read are offered) and optionally a block from that repository's scan (routes, queues, events), or type one.
+- **Handoffs:** drag from the dot on the right of one step to the dot on the left of another, or use *Add handoff* (labelled selects, so it works by keyboard).
+- **Live check:** each change is placed against the stored scans by `POST /api/workspace/process/draft`, read-only, nothing stored, scoped to what you can read. Problems (a step nothing connects to, a loop, a repository outside the workspace) show as you type.
+- **Output:** the file as the workbench writes it (one step or handoff per line), and a diff against the same processes as written by the workbench, so a hand-formatted file shows its formatting as a one-time change. Copy or download.
+- **Saving is not done by this page.** Nothing writes to a repository: the sign-in only has read access, so you put the file in the home repository through a normal commit or pull request. A "commit for me" button needs a write permission and a confirm-the-diff step; it is a separate piece of work (backlog A8e).
+- **A step that already names a repository you cannot read** keeps that name in the editor (it is in the file you can read in the home repository, and dropping it would change the file when saved). The process page itself shows such steps only as hidden.
