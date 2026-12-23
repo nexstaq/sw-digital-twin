@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { LinkDecision } from "@/lib/workspace/decisions";
+import type { StoredContracts } from "@/lib/shapes/stored";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { liveEvents, pushLive } from "@/lib/live/store";
@@ -113,6 +114,8 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
       if (o) cur[String(prNumber)] = o; else delete cur[String(prNumber)];
       await writeJson(f, cur);
     },
+    async getContracts(repo) { return readJson<StoredContracts | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "contracts.json"), null); },
+    async putContracts(repo, c) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "contracts.json"), c); },
     async getLinkDecisions(repo) { return readJson<Record<string, LinkDecision>>(path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json"), {}); },
     async putLinkDecision(repo, id, d) {
       const f = path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json");

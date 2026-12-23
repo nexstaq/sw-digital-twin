@@ -58,3 +58,14 @@ Rules worth knowing: `"a" | "b"` and `z.enum(["a","b"])` compare as the same; a 
 **Decisions.** A person can confirm or reject a handoff. The decision is stored with who and when in the same store as link decisions, together with the fingerprint of the comparison they were looking at. If the comparison changes afterwards, the handoff shows as **stale** rather than keeping its old confirmation. Confirming an unknown verdict records that someone vouches for it; the verdict itself stays unknown.
 
 Running this over this repository's own front end and back end (48 handoffs) gave 48 unknown and no mismatch: nearly every response is read with `res.json()` and never typed, so there is nothing to compare against. Typing those reads (a zod parse or a type) is what turns an unknown into a match or a mismatch.
+
+## The process page (`/workspace/process?home=owner/name`)
+
+Behind `TWIN_WORKSPACES=1`. A scan now also reads data shapes (routes, calls, queues, events, OpenAPI, `vercel.json` queue triggers) and the `.twin/process.yml` of the repository, and stores them per repository. The browser never receives this data during a scan; the server keeps it.
+
+- **Steps** are placed against the stored blocks of their repository: found, repository only (no block named), not found, a person does it, not scanned, or not visible to you.
+- **Handoffs** are *found* (the code shows a call or a producer and consumer between the two repositories; the worst verdict of its checks is shown), *declared* (stated, but nothing in the code shows it), *broken* (a step it needs is missing), *hidden* (one end is in a repository you cannot read) or *unchecked*.
+- With no `.twin/process.yml`, the page draws the handoffs it found, one arrow per repository pair and kind.
+- Viewer scoping is the same as the Landscape: contracts of a repository you cannot read are never loaded, and a hidden step shows only that it is hidden.
+- **Confirm / reject** needs push access to the home repository and a handoff you can see. The decision records who, when and the comparison fingerprint; if the code changes the comparison, the review shows as "changed since it was reviewed". Confirming an unproven handoff records that you vouch for it; it stays "not proven".
+- Scans made before this feature have no stored shapes. The page says "rescan needed" for them.

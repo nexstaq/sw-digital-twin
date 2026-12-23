@@ -1,6 +1,7 @@
 import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { LinkDecision } from "@/lib/workspace/decisions";
+import type { StoredContracts } from "@/lib/shapes/stored";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { appendEvent, type TriageEvent } from "@/lib/security/activity";
@@ -53,6 +54,7 @@ export function memoryPersist(): Persist {
   const gatePolicy = new Map<string, GatePolicy>();
   const gateOverrides = new Map<string, Record<string, GateOverride>>();
   const linkDecisions = new Map<string, Record<string, LinkDecision>>();
+  const contracts = new Map<string, StoredContracts>();
   const runs = new Map<string, Map<string, StoredRun>>();
   const k = (r: string) => r.toLowerCase();
   return {
@@ -99,6 +101,8 @@ export function memoryPersist(): Persist {
       if (o) cur[String(prNumber)] = structuredClone(o); else delete cur[String(prNumber)];
       gateOverrides.set(k(repo), cur);
     },
+    async getContracts(repo) { const c = contracts.get(k(repo)); return c ? structuredClone(c) : null; },
+    async putContracts(repo, c) { contracts.set(k(repo), structuredClone(c)); },
     async getLinkDecisions(repo) { return structuredClone(linkDecisions.get(k(repo)) ?? {}); },
     async putLinkDecision(repo, id, d) {
       const cur = { ...(linkDecisions.get(k(repo)) ?? {}) };

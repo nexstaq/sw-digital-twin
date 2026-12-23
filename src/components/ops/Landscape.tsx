@@ -137,6 +137,7 @@ export function Landscape() {
           <h1 className="text-sm font-semibold text-ink">{data?.name ?? "Landscape"}</h1>
           <p className="text-[11px] text-ink-faint">Applications and how they connect. Every link says how we know.</p>
         </div>
+        {home && <a href={`/workspace/process?home=${encodeURIComponent(home)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-accent hover:bg-raised" data-testid="to-process">Process: what each handoff sends</a>}
         {data && data.hidden > 0 && <span className="ml-auto rounded-full bg-raised px-2.5 py-1 text-[11px] text-ink-dim" data-testid="landscape-hidden">{data.hidden} {data.hidden === 1 ? "repository" : "repositories"} not visible to you</span>}
       </header>
 

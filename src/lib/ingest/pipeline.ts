@@ -9,6 +9,7 @@ import { annotate } from "@/lib/architecture/classify";
 import { refineRoles, type Refinement } from "@/lib/architecture/refine";
 import { flowsFor } from "@/lib/flows/derive";
 import { parseWorkspace } from "@/lib/workspace/parse";
+import { scanContracts } from "@/lib/shapes/scan";
 import { fileCache } from "@/lib/narrate/cache";
 import { narrate, type NarrateResult } from "@/lib/narrate/narrate";
 import type { TwinGraph } from "@/lib/graph/types";
@@ -47,7 +48,7 @@ export async function* runIngest(input: IngestInput, signal?: AbortSignal): Asyn
     yield { type: "stage", stage: "clone", message: `Cloning ${repo.owner}/${repo.name}…`, pct: 5 };
     checkout = await cloneRepo(repo, signal, input.token);
     const commit = checkout.head ?? await gitHead(checkout.dir);
-    for await (const ev of analyzeDirectory(checkout.dir, `${repo.owner}/${repo.name}`, started, signal, { private: input.private })) yield ev.type === "done" ? { ...ev, commit } : ev;
+    for await (const ev of analyzeDirectory(checkout.dir, `${repo.owner}/${repo.name}`, started, signal, { private: input.private, contracts: true })) yield ev.type === "done" ? { ...ev, commit } : ev;
   } catch (e) {
     yield { type: "error", message: e instanceof Error ? e.message : "Scan failed" };
   } finally {
@@ -60,6 +61,8 @@ export interface AnalyzeOptions {
   narrate?: (graph: TwinGraph, readme?: string) => Promise<NarrateResult>;
   /** private repo: descriptions may only use a provider with a no-training guarantee (the gateway), never a free dev key */
   private?: boolean;
+  /** also read what data crosses boundaries (routes, calls, queues, events) and emit it as a `contracts` event */
+  contracts?: boolean;
   /** test seam for the optional AI placement of unclassified blocks */
   refine?: (system: string, prompt: string) => Promise<Refinement>;
 }
@@ -121,6 +124,11 @@ export async function* analyzeDirectory(
     const f = await flowsFor(graph, read);
     warnings.push(...f.warnings);
     if (f.flows.length) graph = { ...graph, flows: f.flows };
+    if (opts.contracts) {
+      yield { type: "stage", stage: "contracts", message: "Reading what each route, call and queue sends and expects…", pct: 91 };
+      try { yield { type: "contracts", contracts: await withTimeout(scanContracts(files, read, graph.workspace), 45_000, "Data shapes") }; }
+      catch (e) { warnings.push(`Data shapes: ${e instanceof Error ? e.message : "failed"}`); }
+    }
     yield { type: "stage", stage: "narrate", message: "Writing the plain-English layer…", pct: 93 };
     // README text is opt-in: by default only metadata derived from analysis reaches the model
     const readme = process.env.NARRATE_INCLUDE_README === "1" ? (await read("README.md")) ?? undefined : undefined;

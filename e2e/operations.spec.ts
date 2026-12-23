@@ -60,7 +60,8 @@ test("workspace: each application's numbers, and a repository you cannot read is
   await expect(page.getByTestId("app-vault").getByTestId("app-restricted")).toBeVisible();
   await expect(page.getByTestId("workspace-hidden")).toContainText("1 repository");
   const anon = await (await page.request.get("/api/workspace/operations?home=acme/flows")).text();
-  for (const secret of ["vault-core", "999"]) expect(anon).not.toContain(secret);
+  expect(anon).not.toContain("vault-core");
+  expect(anon).not.toMatch(/:999\b/); // the private app's user count (a bare "999" can appear inside a timestamp)
   expect(await page.content()).not.toContain("vault-core");
 
   // signed in as a maintainer of both: the private application shows its numbers too

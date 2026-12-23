@@ -4,6 +4,8 @@ import { authorizeRepo } from "@/lib/auth/viewer";
 import { parseRepo } from "@/lib/ingest/repo";
 import { runIngest } from "@/lib/ingest/pipeline";
 import { persist } from "@/lib/persist";
+import type { ScanContracts } from "@/lib/shapes/scan";
+import { fitStored } from "@/lib/shapes/stored";
 
 export const maxDuration = 300;
 
@@ -43,12 +45,15 @@ export async function GET(req: Request) {
       const abort = new AbortController();
       req.signal.addEventListener("abort", () => abort.abort());
       try {
+        let contracts: ScanContracts | undefined;
         for await (const ev of runIngest({ repo, ref, token: authz.private ? authz.token : undefined, private: authz.private }, abort.signal)) {
           if (req.signal.aborted) break;
+          if (ev.type === "contracts") { contracts = ev.contracts; continue; } // kept here; the browser never needs it
           controller.enqueue(enc.encode(sse(ev)));
           // keep "the map at this commit" so history can be replayed against the structure that existed then
           if (ev.type === "done" && ev.commit && ev.graph.nodes.length) {
             await persist().putSnapshot(ev.graph.repo.toLowerCase(), { sha: ev.commit.sha, committedAt: ev.commit.committedAt, createdAt: Date.now(), graph: ev.graph }).catch(() => {});
+            if (contracts) await persist().putContracts(ev.graph.repo.toLowerCase(), fitStored({ sha: ev.commit.sha, createdAt: Date.now(), ...contracts })).catch(() => {});
           }
         }
       } finally {

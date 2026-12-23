@@ -12,6 +12,7 @@ import type { LiveEvent, LiveEventInput } from "@/lib/live/events";
 import type { Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
 import type { LinkDecision } from "@/lib/workspace/decisions";
+import type { StoredContracts } from "@/lib/shapes/stored";
 
 export interface SnapshotMeta { sha: string; committedAt?: string; createdAt: number }
 export interface Snapshot extends SnapshotMeta { graph: TwinGraph }
@@ -67,6 +68,9 @@ export interface Persist {
   /** what people decided about detected cross-application links, kept with the workspace's home repo; null removes a decision. Stamped with who and when. */
   getLinkDecisions(repo: string): Promise<Record<string, LinkDecision>>;
   putLinkDecision(repo: string, linkId: string, decision: LinkDecision | null): Promise<void>;
+  /** the data shapes a scan found crossing boundaries (routes, calls, queues, events) for the repo's latest scanned commit; replaced on each scan */
+  getContracts(repo: string): Promise<StoredContracts | null>;
+  putContracts(repo: string, contracts: StoredContracts): Promise<void>;
   /** one simulation/authorised run's audit log, kept past the run itself so a compliance report can re-verify it later (Z3, B19) */
   putRun(run: StoredRun): Promise<void>;
   getRun(repo: string, runId: string): Promise<StoredRun | null>;

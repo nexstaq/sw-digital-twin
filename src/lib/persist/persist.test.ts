@@ -102,6 +102,17 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(await p.getGateOverrides("acme/shop")).toEqual({ "9": o2 });
     expect(await p.getGateOverrides("other/repo")).toEqual({});
   });
+  it("keeps the latest contracts per repo (case-insensitive), replaced on each scan", async () => {
+    const p = make();
+    expect(await p.getContracts("acme/shop")).toBeNull();
+    const c1 = { sha: "a1", createdAt: 1, blocks: [], processes: [], problems: [], notes: ["n"] };
+    await p.putContracts("Acme/Shop", c1);
+    expect(await p.getContracts("acme/shop")).toEqual(c1);
+    const c2 = { ...c1, sha: "b2", createdAt: 2, notes: [] };
+    await p.putContracts("acme/shop", c2);
+    expect(await p.getContracts("ACME/SHOP")).toEqual(c2);
+    expect(await p.getContracts("other/repo")).toBeNull();
+  });
   it("stores link decisions per workspace repo with who and when, and null removes one", async () => {
     const p = make();
     expect(await p.getLinkDecisions("acme/home")).toEqual({});

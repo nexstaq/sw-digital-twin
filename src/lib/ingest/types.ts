@@ -55,6 +55,8 @@ export type IngestEvent =
   | { type: "stage"; stage: string; message: string; pct: number }
   | { type: "graph"; graph: TwinGraph; stats: Stats }
   | { type: "done"; graph: TwinGraph; stats: Stats; ms: number; warnings: string[]; commit?: { sha: string; committedAt: string } }
+  /** what the scan found about data crossing boundaries; kept by the server, never sent to the browser */
+  | { type: "contracts"; contracts: import("@/lib/shapes/scan").ScanContracts }
   | { type: "error"; message: string };
 
 export interface Stats {

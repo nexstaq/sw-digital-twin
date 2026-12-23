@@ -38,7 +38,30 @@ export async function POST(req: Request) {
   return Response.json({ ok: true });
 }
 `);
+// a typed client of that route that disagrees with it (expects `ok` as a string; the route returns a boolean), and a declared process
+mkdirSync(path.join(work, "src"), { recursive: true });
+writeFileSync(path.join(work, "src/ledgerClient.ts"), `type Entry = { ok: string };
+
+export async function record(id: number) {
+  const res = await fetch("/api/ledger", { method: "POST", body: JSON.stringify({ id }) });
+  const out: Entry = await res.json();
+  return out;
+}
+`);
 mkdirSync(path.join(work, ".twin"), { recursive: true });
+writeFileSync(path.join(work, ".twin/process.yml"), `processes:
+  - id: ledger-entry
+    name: Record a ledger entry
+    steps:
+      - { id: client, name: Checkout page, repo: acme/flows }
+      - { id: api, name: Ledger route, repo: acme/flows, block: "POST /api/ledger" }
+      - { id: vault, name: Vault audit, repo: acme/vault }
+      - { id: ghost, name: Removed route, repo: acme/flows, block: "DELETE /api/gone" }
+    handoffs:
+      - { from: client, to: api, label: "records an entry" }
+      - { from: api, to: vault }
+      - { from: api, to: ghost }
+`);
 writeFileSync(path.join(work, ".twin/workspace.yml"), "name: Acme platform\napps:\n  - { id: shop, name: Shop, owner: alice, criticality: 3, repos: [acme/flows] }\n  - { id: vault, name: Vault, repos: [acme/vault], environments: [{ name: production, url: \"https://api.acme-ledger.io\" }] }\nlinks:\n  - { from: vault, to: shop, label: \"sends receipts\", kind: other }\n");
 git("add", "-A"); git("commit", "-qm", "ledger route and workspace");
 const FLOWS_SHA = git("rev-parse", "HEAD").trim();
