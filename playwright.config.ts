@@ -38,6 +38,7 @@ export default defineConfig({
         CRON_SECRET: "e2e-cron-secret",
         OTLP_INGEST_KEY: "e2e-otlp-key",
         TWIN_WORKSPACES: "1",
+        TWIN_TRACE_HOPS: "1",
         GITHUB_APP_CLIENT_ID: "e2e-client",
         GITHUB_APP_CLIENT_SECRET: "e2e-secret",
         GITHUB_APP_SLUG: "e2e-app",

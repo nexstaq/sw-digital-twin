@@ -34,7 +34,7 @@ export interface ProcessPayload {
   handoffs: HandoffCheck[];
   unmatched: Unmatched[];
   problems: string[];
-  repos: { repo: string; status: "ok" | "restricted" | "not-scanned" | "no-shapes" | "error"; sha?: string; scannedAt?: number }[];
+  repos: { repo: string; status: "ok" | "restricted" | "not-scanned" | "no-shapes" | "error"; sha?: string; scannedAt?: number; /** tracing libraries package.json names; undefined when unknown */ otel?: string[] }[];
   notes: string[];
 }
 
@@ -72,7 +72,7 @@ async function load(view: WorkspaceView, home: string, links: CrossLink[]): Prom
     if (st === "restricted") return { repo, status: "restricted" as const };
     if (st !== "ok") return { repo, status: st === "not-scanned" ? ("not-scanned" as const) : ("error" as const) };
     const c = contracts.get(repo);
-    return c ? { repo, status: "ok" as const, sha: c.sha, scannedAt: c.createdAt } : { repo, status: "no-shapes" as const };
+    return c ? { repo, status: "ok" as const, sha: c.sha, scannedAt: c.createdAt, ...(c.tracing ? { otel: c.tracing.otel } : {}) } : { repo, status: "no-shapes" as const };
   });
   const notes: string[] = [];
   if (repos.some((r) => r.status === "no-shapes")) notes.push("Some repositories were scanned before data shapes were read. Scan them again to include them.");

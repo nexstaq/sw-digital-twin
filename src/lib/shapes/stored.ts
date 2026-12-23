@@ -15,6 +15,8 @@ export interface StoredContracts {
   problems: string[];
   /** what the reader did not look at, and why */
   notes: string[];
+  /** tracing libraries named in package.json (only when there is one); empty means none, so traces cannot come from this repository */
+  tracing?: { otel: string[] };
 }
 
 /** a repository's blocks can be large; past this many characters of JSON the rest are dropped and the notes say so */

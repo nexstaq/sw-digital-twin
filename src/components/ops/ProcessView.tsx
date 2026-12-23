@@ -8,7 +8,9 @@ import type { Verdict } from "@/lib/shapes/compare";
 import type { HandoffCheck } from "@/lib/shapes/pair";
 import { describeType, type Shape, type UnknownShape } from "@/lib/shapes/types";
 import type { ProcessHandoffView, ProcessPayload, StepView } from "@/lib/workspace/computeProcess";
+import type { TraceHandoffView, TraceResult, TraceStepView } from "@/lib/workspace/computeTrace";
 import { STEP_H, STEP_W, layoutLayers, leavePoint } from "@/lib/workspace/layout";
+import { TracePanel } from "./TracePanel";
 
 const subscribe = () => () => {};
 const homeFromUrl = () => new URLSearchParams(window.location.search).get("home");
@@ -31,14 +33,14 @@ export const edgeId = (h: ProcessHandoffView) => `${h.from}>${h.to}:${h.kind}`;
 export const colorOf = (h: ProcessHandoffView) => (h.status === "found" && h.verdict ? VERDICT[h.verdict].color : h.status === "found" ? "#4da3ff" : STATUS_COLOR[h.status as keyof typeof STATUS_COLOR] ?? "#8fa0ba");
 
 // ------------------------------------------------------------------ the diagram
-export interface StepData extends Record<string, unknown> { step: StepView; appName?: string; active: boolean; editable?: boolean }
+export interface StepData extends Record<string, unknown> { step: StepView; appName?: string; active: boolean; editable?: boolean; trace?: TraceStepView }
 function StepNode({ data }: NodeProps<Node<StepData>>) {
-  const { step, appName, active } = data;
+  const { step, appName, active, trace } = data;
   const hidden = step.status === "restricted";
   const bad = step.status === "not-found";
   return (
     <div style={{ width: STEP_W, height: STEP_H }} data-testid={`process-step-${step.id}`}
-      className={`overflow-hidden rounded-xl border bg-surface p-3 shadow-lg ${active ? "border-accent" : bad ? "border-failing" : "border-line"}`}>
+      className={`overflow-hidden rounded-xl border bg-surface p-3 shadow-lg ${trace?.status === "not-reached" ? "opacity-40" : ""} ${trace?.status === "failed" ? "border-failing" : trace?.status === "reached" ? "border-nominal" : active ? "border-accent" : bad ? "border-failing" : "border-line"}`}>
       <Handle type="target" position={Position.Left} style={data.editable ? { width: 14, height: 14, background: "#4da3ff", border: "2px solid #0b1220" } : { opacity: 0 }} isConnectable={!!data.editable} />
       <Handle type="source" position={Position.Right} style={data.editable ? { width: 14, height: 14, background: "#4da3ff", border: "2px solid #0b1220" } : { opacity: 0 }} isConnectable={!!data.editable} />
       <div className="flex items-baseline gap-2">
@@ -52,13 +54,14 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
         </>
       )}
       <div className={`mt-1.5 text-[10px] ${bad ? "text-failing" : "text-ink-faint"}`}>{STEP_TEXT[step.status]}</div>
+      {trace && trace.status !== "unchecked" && <div className={`text-[10px] font-medium ${trace.status === "failed" ? "text-failing" : trace.status === "reached" ? "text-nominal" : "text-ink-dim"}`} data-testid={`trace-step-${step.id}`}>{trace.status === "reached" ? `Reached +${trace.firstOffsetMs} ms` : trace.status === "failed" ? `Failed +${trace.firstOffsetMs} ms` : "Not reached by this request"}</div>}
     </div>
   );
 }
 
-export interface HandoffData extends Record<string, unknown> { h: ProcessHandoffView; from: { x: number; y: number }; to: { x: number; y: number }; offset: number; selected: boolean }
+export interface HandoffData extends Record<string, unknown> { trace?: TraceHandoffView; h: ProcessHandoffView; from: { x: number; y: number }; to: { x: number; y: number }; offset: number; selected: boolean }
 function HandoffEdge({ data }: EdgeProps<Edge<HandoffData>>) {
-  const { h, from, to, offset, selected } = data!;
+  const { h, from, to, offset, selected, trace } = data!;
   const a = leavePoint(from, to, 8, STEP_W, STEP_H), b = leavePoint(to, from, 8, STEP_W, STEP_H);
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
   const cx = (a.x + b.x) / 2 + (-dy / len) * offset, cy = (a.y + b.y) / 2 + (dx / len) * offset;
@@ -68,7 +71,8 @@ function HandoffEdge({ data }: EdgeProps<Edge<HandoffData>>) {
   const tip = (r: number, da: number) => `${b.x - Math.cos(ang + da) * r},${b.y - Math.sin(ang + da) * r}`;
   const d = `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
   const lx = (a.x + 2 * cx + b.x) / 4, ly = (a.y + 2 * cy + b.y) / 4;
-  const text = [h.label ?? h.kind, h.status === "found" && h.verdict ? VERDICT[h.verdict].text : h.status === "declared" ? "declared only" : h.status === "broken" ? "broken" : ""].filter(Boolean).join(" · ");
+  const tr = trace?.status === "followed" ? `followed${trace.afterMs !== undefined ? ` +${trace.afterMs} ms` : ""}` : trace?.status === "stopped" ? "stopped here" : "";
+  const text = [h.label ?? h.kind, tr, h.status === "found" && h.verdict ? VERDICT[h.verdict].text : h.status === "declared" ? "declared only" : h.status === "broken" ? "broken" : ""].filter(Boolean).join(" · ");
   return (
     <>
       <path d={d} fill="none" stroke="transparent" strokeWidth={18} style={{ pointerEvents: "stroke", cursor: "pointer" }} />
@@ -97,6 +101,8 @@ export function ProcessView() {
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [pid, setPid] = useState<string | null>(null);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const [trace, setTrace] = useState<TraceResult | null>(null);
   const [sel, setSel] = useState<{ kind: "handoff"; id: string } | { kind: "step"; id: string } | null>(null);
 
   useEffect(() => {
@@ -121,15 +127,15 @@ export function ProcessView() {
   const nodes: Node<StepData>[] = useMemo(() => (process?.steps ?? []).map((s) => {
     const c = centres.get(s.id)!;
     const active = sel?.kind === "step" ? sel.id === s.id : sel?.kind === "handoff" ? process!.handoffs.some((h) => edgeId(h) === sel.id && (h.from === s.id || h.to === s.id)) : false;
-    return { id: s.id, type: "step", position: { x: c.x - STEP_W / 2, y: c.y - STEP_H / 2 }, width: STEP_W, height: STEP_H, draggable: false, selectable: false, data: { step: s, appName: appName(s.app), active } };
+    return { id: s.id, type: "step", position: { x: c.x - STEP_W / 2, y: c.y - STEP_H / 2 }, width: STEP_W, height: STEP_H, draggable: false, selectable: false, data: { step: s, appName: appName(s.app), active, trace: trace?.steps.find((x) => x.id === s.id) } };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [process, centres, sel, data]);
+  }), [process, centres, sel, data, trace]);
   const edges: Edge<HandoffData>[] = useMemo(() => (process?.handoffs ?? []).filter((h) => centres.has(h.from) && centres.has(h.to)).map((h) => {
     const reverse = process!.handoffs.some((o) => o.from === h.to && o.to === h.from);
     const sameDir = process!.handoffs.filter((o) => o.from === h.from && o.to === h.to);
     const off = (reverse ? (h.from < h.to ? 60 : -60) : 0) + (sameDir.length > 1 ? (sameDir.indexOf(h) - (sameDir.length - 1) / 2) * 44 : 0);
-    return { id: edgeId(h), type: "handoff", source: h.from, target: h.to, data: { h, from: centres.get(h.from)!, to: centres.get(h.to)!, offset: off, selected: sel?.kind === "handoff" && sel.id === edgeId(h) } };
-  }), [process, centres, sel]);
+    return { id: edgeId(h), type: "handoff", source: h.from, target: h.to, data: { h, from: centres.get(h.from)!, to: centres.get(h.to)!, offset: off, selected: sel?.kind === "handoff" && sel.id === edgeId(h), trace: trace?.handoffs.find((x) => x.from === h.from && x.to === h.to && x.kind === h.kind) } };
+  }), [process, centres, sel, trace]);
 
   const selectedHandoff = sel?.kind === "handoff" ? process?.handoffs.find((h) => edgeId(h) === sel.id) ?? null : null;
   const selectedStep = sel?.kind === "step" ? process?.steps.find((s) => s.id === sel.id) ?? null : null;
@@ -142,6 +148,7 @@ export function ProcessView() {
           <h1 className="text-sm font-semibold text-ink">{data?.name ?? "Process"}</h1>
           <p className="text-[11px] text-ink-faint">How the repositories hand data to each other, and whether what is sent matches what is expected.</p>
         </div>
+        {home && <button type="button" onClick={() => setTraceOpen((o) => !o)} aria-pressed={traceOpen} data-testid="to-trace" className="rounded-lg border border-line px-2.5 py-1 text-xs text-accent hover:bg-raised">Follow a request</button>}
         {home && <a href={`/workspace/process/edit?home=${encodeURIComponent(home)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-accent hover:bg-raised" data-testid="to-workbench">Edit in the workbench</a>}
         {data && data.processes.length > 1 && (
           <div className="flex gap-1" role="tablist" aria-label="Processes">
@@ -172,10 +179,11 @@ export function ProcessView() {
               </ReactFlowProvider>
             ) : <Empty data={data} />}
           </div>
-          {(selectedHandoff || selectedStep) && (
+          {(selectedHandoff || selectedStep || traceOpen) && (
             <aside className="w-[28rem] shrink-0 overflow-y-auto border-l border-line bg-surface/60 p-4 text-xs" aria-label="Details" data-testid="handoff-details">
-              {selectedHandoff && <HandoffDetails key={edgeId(selectedHandoff)} h={selectedHandoff} process={process!} byId={byId} data={data} home={data.home} onClose={() => setSel(null)} onChanged={() => setTick((t) => t + 1)} />}
-              {selectedStep && <StepDetails step={selectedStep} appName={appName(selectedStep.app)} onClose={() => setSel(null)} />}
+              {traceOpen && <TracePanel home={data.home} process={process} onResult={setTrace} onClose={() => { setTraceOpen(false); setTrace(null); }} />}
+              {!traceOpen && selectedHandoff && <HandoffDetails key={edgeId(selectedHandoff)} h={selectedHandoff} process={process!} byId={byId} data={data} home={data.home} onClose={() => setSel(null)} onChanged={() => setTick((t) => t + 1)} />}
+              {!traceOpen && selectedStep && <StepDetails step={selectedStep} appName={appName(selectedStep.app)} onClose={() => setSel(null)} />}
             </aside>
           )}
         </div>

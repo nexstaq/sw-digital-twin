@@ -3,6 +3,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { StoredContracts } from "@/lib/shapes/stored";
+import { HOP_TTL_MS, MAX_HOPS_PER_REPO, type Hop } from "@/lib/trace/types";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { cleanPath, LIVE_RETAIN_MS, type LiveEvent } from "@/lib/live/events";
@@ -46,6 +47,8 @@ export function ddl(schema: string): string[] {
     `CREATE TABLE IF NOT EXISTS ${s}.gate_policy (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.gate_overrides (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.contracts (repo text PRIMARY KEY, data jsonb NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.hops (repo text NOT NULL, trace text NOT NULL, span text NOT NULL, parent text, service text NOT NULL, kind text NOT NULL, op text NOT NULL, start bigint NOT NULL, dur bigint NOT NULL, error boolean NOT NULL, PRIMARY KEY (repo, trace, span))`,
+    `CREATE INDEX IF NOT EXISTS hops_start ON ${s}.hops (repo, start DESC)`,
     `CREATE TABLE IF NOT EXISTS ${s}.link_decisions (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.access (repo text PRIMARY KEY, data jsonb NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${s}.schedules (repo text PRIMARY KEY, data jsonb NOT NULL)`,
@@ -304,6 +307,26 @@ export function pgPersist(sql: Sql, schema = "twin"): Persist {
     async putContracts(repo, c) {
       await init();
       await sql(`INSERT INTO ${t("contracts")} (repo, data) VALUES ($1, $2::jsonb) ON CONFLICT (repo) DO UPDATE SET data = EXCLUDED.data`, [k(repo), JSON.stringify(c)]);
+    },
+    async putHops(repo, incoming, now) {
+      await init();
+      const rows = incoming.filter((h) => h.start >= now - HOP_TTL_MS);
+      if (rows.length) {
+        await sql(
+          `INSERT INTO ${t("hops")} (repo, trace, span, parent, service, kind, op, start, dur, error)
+           SELECT $1, r.trace, r.span, r.parent, r.service, r.kind, r.op, r.start, r.dur, r.error
+           FROM jsonb_to_recordset($2::jsonb) AS r(trace text, span text, parent text, service text, kind text, op text, start bigint, dur bigint, error boolean)
+           ON CONFLICT (repo, trace, span) DO NOTHING`,
+          [k(repo), JSON.stringify(rows)],
+        );
+      }
+      await sql(`DELETE FROM ${t("hops")} WHERE repo = $1 AND start < $2`, [k(repo), now - HOP_TTL_MS]);
+      await sql(`DELETE FROM ${t("hops")} WHERE repo = $1 AND (trace, span) NOT IN (SELECT trace, span FROM ${t("hops")} WHERE repo = $1 ORDER BY start DESC LIMIT ${MAX_HOPS_PER_REPO})`, [k(repo)]);
+    },
+    async getHops(repo, since) {
+      await init();
+      const r = await sql(`SELECT trace, span, parent, service, kind, op, start, dur, error FROM ${t("hops")} WHERE repo = $1 AND start >= $2 ORDER BY start DESC LIMIT ${MAX_HOPS_PER_REPO}`, [k(repo), since]);
+      return r.map((x): Hop => ({ trace: String(x.trace), span: String(x.span), ...(x.parent ? { parent: String(x.parent) } : {}), service: String(x.service), kind: x.kind as Hop["kind"], op: String(x.op), start: Number(x.start), dur: Number(x.dur), error: !!x.error }));
     },
     async getLinkDecisions(repo) {
       await init();

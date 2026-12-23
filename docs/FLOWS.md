@@ -41,7 +41,7 @@ What is read from a span, and nothing else (`src/lib/connectors/otlp.ts`):
 | `http.route` (+ method) on a server span | a route that received traffic | a route; `/orders/[id]`, `/orders/:id` and `/orders/{id}` are the same |
 | `service.name` | which service sent it | the service block, by name or by a confirmed mapping |
 
-What is kept: per 5 minutes, per link, the request and error rate and the p95 latency (source `otlp-edge`, same table and 7-day retention as the existing rollups). What is never kept: the span, trace or span ids, SQL, URLs, query strings, headers, bodies, user ids, or any attribute not in the table. At most 200 distinct links per batch are accepted. These rollups never raise an alert and never change a verdict.
+What is kept: per 5 minutes, per link, the request and error rate and the p95 latency (source `otlp-edge`, same table and 7-day retention as the existing rollups). What is never kept by default: the span, trace or span ids, SQL, URLs, query strings, headers, bodies, user ids, or any attribute not in the table. At most 200 distinct links per batch are accepted. These rollups never raise an alert and never change a verdict. The one exception, off unless the server sets `TWIN_TRACE_HOPS=1`, is described in docs/WORKSPACES.md ("Following a request").
 
 ### Try it on vaanam-web
 1. Set a secret for ingest and redeploy (production returns 503 until `OTLP_INGEST_KEY` is set): `vercel env add OTLP_INGEST_KEY production`, then deploy.

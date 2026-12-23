@@ -13,6 +13,7 @@ import type { Recording } from "@/lib/live/recording";
 import type { Share } from "@/lib/share/token";
 import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { StoredContracts } from "@/lib/shapes/stored";
+import type { Hop } from "@/lib/trace/types";
 
 export interface SnapshotMeta { sha: string; committedAt?: string; createdAt: number }
 export interface Snapshot extends SnapshotMeta { graph: TwinGraph }
@@ -71,6 +72,9 @@ export interface Persist {
   /** the data shapes a scan found crossing boundaries (routes, calls, queues, events) for the repo's latest scanned commit; replaced on each scan */
   getContracts(repo: string): Promise<StoredContracts | null>;
   putContracts(repo: string, contracts: StoredContracts): Promise<void>;
+  /** request steps for following a request across repositories; expired and repeated ones are dropped, the newest kept (see src/lib/trace/types.ts) */
+  putHops(repo: string, hops: Hop[], now: number): Promise<void>;
+  getHops(repo: string, sinceTs: number): Promise<Hop[]>;
   /** one simulation/authorised run's audit log, kept past the run itself so a compliance report can re-verify it later (Z3, B19) */
   putRun(run: StoredRun): Promise<void>;
   getRun(repo: string, runId: string): Promise<StoredRun | null>;

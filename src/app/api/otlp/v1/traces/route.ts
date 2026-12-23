@@ -1,5 +1,5 @@
 import { appOrigin } from "@/lib/auth/origin";
-import { bucketsFromTraces, edgeBucketsFromTraces, TracesBody } from "@/lib/connectors/otlp";
+import { bucketsFromTraces, edgeBucketsFromTraces, hopsFromTraces, TracesBody } from "@/lib/connectors/otlp";
 import { LIMITS, rateLimit, tooMany } from "@/lib/security/ratelimit";
 import { otlpAuthorized, otlpConfigured } from "@/lib/connectors/otlp-config";
 import { checkAndSendAlerts } from "@/lib/health/alertRun";
@@ -15,7 +15,8 @@ const MAX_BYTES = 4_000_000;
  *   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://HOST/api/otlp/v1/traces
  *   OTEL_EXPORTER_OTLP_PROTOCOL=http/json
  *   OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer <OTLP_INGEST_KEY>,x-twin-repo=owner/name
- * Spans are reduced to 5-minute rollups on arrival and then discarded.
+ * Spans are reduced to 5-minute rollups on arrival and then discarded. Only when TWIN_TRACE_HOPS=1 are also the ids, timings and an allowlisted
+ * name of the steps of a request kept, for a day, so one request can be followed across repositories (src/lib/trace/types.ts).
  */
 export async function POST(req: Request) {
   const rl = rateLimit(req, LIMITS.otlp);
@@ -35,6 +36,10 @@ export async function POST(req: Request) {
   try { parsed = TracesBody.safeParse(JSON.parse(raw)); } catch { parsed = null; }
   if (!parsed?.success) return Response.json({ error: "Not a valid OTLP traces payload." }, { status: 400 });
 
+  if (process.env.TWIN_TRACE_HOPS === "1") {
+    const hops = hopsFromTraces(parsed.data);
+    if (hops.length) await persist().putHops(repo, hops, Date.now());
+  }
   const buckets = [...bucketsFromTraces(parsed.data), ...edgeBucketsFromTraces(parsed.data)];
   if (buckets.length) {
     await persist().putBuckets(repo, buckets);

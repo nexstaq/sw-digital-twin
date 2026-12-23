@@ -38,9 +38,20 @@ export async function scanContracts(files: string[], read: (p: string) => Promis
       if (files.some((f) => /(^|\/)vercel\.ts$/.test(f)) && !vercel) notes.push("vercel.ts was found but only vercel.json is read, so queue consumers may have no known topic.");
       const text = await read(".twin/process.yml");
       const p = text ? parseProcess(text, workspace) : { processes: [], problems: [], errors: [] };
-      return { blocks: JSON.parse(JSON.stringify(blocks)), processes: p.processes, problems: [...p.errors, ...p.problems], notes };
+      return { blocks: JSON.parse(JSON.stringify(blocks)), processes: p.processes, problems: [...p.errors, ...p.problems], notes, ...(await tracingOf(read)) };
     } finally { lp.dispose(); }
   } finally { parsers.dispose(); }
 }
 
 export const SCAN_ENTRY_CAP = PROJECT_LIMITS.entries;
+
+const OTEL = /^(@vercel\/otel|@opentelemetry\/)/;
+/** which tracing libraries package.json names; nothing when there is no readable package.json at the root */
+async function tracingOf(read: (p: string) => Promise<string | null>): Promise<{ tracing?: { otel: string[] } }> {
+  const text = await read("package.json");
+  if (!text) return {};
+  try {
+    const j = JSON.parse(text) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    return { tracing: { otel: Object.keys({ ...j.dependencies, ...j.devDependencies }).filter((d) => OTEL.test(d)).sort().slice(0, 10) } };
+  } catch { return {}; }
+}

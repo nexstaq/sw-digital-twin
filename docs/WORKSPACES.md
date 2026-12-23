@@ -60,3 +60,24 @@ Blocks of different repositories can share an id (`pkg:.`). Across a workspace t
 - The Landscape view (apps and the links between them) and the Process view (business steps mapped to blocks, with per-step numbers).
 - One live timeline across the repositories of a workspace.
 - Who confirmed which link (audit).
+
+## Following a request across repositories (`TWIN_TRACE_HOPS=1`)
+
+On the process page, **Follow a request** takes a trace id and shows which steps of the process it reached, in order and how long after the start, and where it stopped. It uses the same exporter setup as above (each repository sends OTLP JSON with its own `x-twin-repo`); the trace id is the same across them when the trace context is passed along.
+
+**This keeps more than the default rollups, so it is off unless the server sets `TWIN_TRACE_HOPS=1`.** What is kept, per repository, for 24 hours (at most 5,000 steps per repository, 500 per batch):
+
+- the trace id, span id and parent span id, the service name, the start time and duration, whether it ended in error;
+- one name from an allowlist: a server span's `http.route` with its method (`POST /api/orders`), a client span's `peer.service` or `server.address` (`peer:ledger`), or a producer or consumer span's `messaging.destination.name` (`queue:orders`).
+
+Spans that cannot be named from that list (internal spans, database spans, a server span with no route) are dropped. No URL, query string, header, body, user id, SQL or other attribute is read or stored.
+
+Viewer scoping is the same as everything else: only hops stored for repositories you can read are used, so a request that goes on in a repository you cannot read looks shorter, and the result says part of it may be hidden. A step in such a repository is shown as not checked.
+
+**Where it stopped.** For each handoff, if the earlier step appears in the trace and the later one does not, the result says so and names the usual causes: the trace context was not passed along, or the other side does not export traces here.
+
+- Over HTTP, OpenTelemetry's fetch/HTTP instrumentation forwards the `traceparent` header for you (with `@vercel/otel` or the Node SDK).
+- Over a queue, nothing forwards it for you. With Vercel Queues, put the `traceparent` in the `headers` option of `send()` and continue the trace in the consumer.
+- The scan notes which repositories name an OpenTelemetry package in `package.json`; a repository that names none cannot be the source of traces.
+
+Limits: steps are matched to spans by route or queue name (a step that names a different kind of block is shown as not checked); times come from each service's own clock, so cross-repository offsets can be a little off; event emitters are not traced.

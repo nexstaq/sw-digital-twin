@@ -4,6 +4,7 @@ import type { AccessSettings } from "@/lib/access/views";
 import type { Overrides } from "@/lib/graph/overrides";
 import type { LinkDecision } from "@/lib/workspace/decisions";
 import type { StoredContracts } from "@/lib/shapes/stored";
+import { mergeHops, type Hop } from "@/lib/trace/types";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import type { AlertWebhook } from "@/lib/health/alert";
 import { liveEvents, pushLive } from "@/lib/live/store";
@@ -116,6 +117,8 @@ export function filePersist(root = path.join(/*turbopackIgnore: true*/ process.c
     },
     async getContracts(repo) { return readJson<StoredContracts | null>(path.join(/*turbopackIgnore: true*/ dir(repo), "contracts.json"), null); },
     async putContracts(repo, c) { await writeJson(path.join(/*turbopackIgnore: true*/ dir(repo), "contracts.json"), c); },
+    async putHops(repo, h, now) { const f = path.join(/*turbopackIgnore: true*/ dir(repo), "hops.json"); await writeJson(f, mergeHops(await readJson<Hop[]>(f, []), h, now)); },
+    async getHops(repo, since) { return (await readJson<Hop[]>(path.join(/*turbopackIgnore: true*/ dir(repo), "hops.json"), [])).filter((h) => h.start >= since); },
     async getLinkDecisions(repo) { return readJson<Record<string, LinkDecision>>(path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json"), {}); },
     async putLinkDecision(repo, id, d) {
       const f = path.join(/*turbopackIgnore: true*/ dir(repo), "link-decisions.json");

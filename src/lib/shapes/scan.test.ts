@@ -44,4 +44,12 @@ describe("scanContracts", () => {
     expect(r.blocks.map((b) => b.key)).toContain("http:GET /api/a");
     expect(r.notes.join(" ")).toContain("Only the first 400 of");
   });
+  it("notes which tracing libraries package.json names, and nothing when there is no readable one", async () => {
+    const some = { "package.json": JSON.stringify({ dependencies: { "@vercel/otel": "1", react: "19" }, devDependencies: { "@opentelemetry/api": "1" } }) };
+    expect((await scanContracts(Object.keys(some), readFrom(some))).tracing).toEqual({ otel: ["@opentelemetry/api", "@vercel/otel"] });
+    const none = { "package.json": JSON.stringify({ dependencies: { react: "19" } }) };
+    expect((await scanContracts(Object.keys(none), readFrom(none))).tracing).toEqual({ otel: [] });
+    const bad = { "package.json": "{ nope" };
+    expect((await scanContracts(Object.keys(bad), readFrom(bad))).tracing).toBeUndefined();
+  });
 });

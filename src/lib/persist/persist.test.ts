@@ -113,6 +113,22 @@ const contract = (name: string, make: () => Persist) => describe(`${name} adapte
     expect(await p.getContracts("ACME/SHOP")).toEqual(c2);
     expect(await p.getContracts("other/repo")).toBeNull();
   });
+  it("keeps request hops per repo for a day, ignores repeats, and keeps only the newest when over the cap", async () => {
+    const p = make();
+    const NOW = 1_800_000_000_000;
+    const hop = (i: number, start = NOW - 1000, trace = "a".repeat(32)) => ({ trace, span: i.toString(16).padStart(16, "0"), service: "shop", kind: "server" as const, op: "POST /api/orders", start, dur: 5, error: false });
+    expect(await p.getHops("acme/shop", 0)).toEqual([]);
+    await p.putHops("Acme/Shop", [hop(1), hop(2, NOW - 500), { ...hop(3), parent: "0000000000000001", error: true }], NOW);
+    await p.putHops("acme/shop", [hop(1)], NOW); // the same span sent again
+    const got = await p.getHops("ACME/SHOP", 0);
+    expect(got.map((h) => h.span).sort()).toEqual(["0000000000000001", "0000000000000002", "0000000000000003"]);
+    expect(got.find((h) => h.span.endsWith("3"))).toMatchObject({ parent: "0000000000000001", error: true });
+    expect(await p.getHops("acme/shop", NOW - 600)).toHaveLength(1); // the since filter
+    expect(await p.getHops("other/repo", 0)).toEqual([]);
+    // a day later the old ones are gone
+    await p.putHops("acme/shop", [hop(9, NOW + 25 * 3_600_000 - 10)], NOW + 25 * 3_600_000);
+    expect((await p.getHops("acme/shop", 0)).map((h) => h.span)).toEqual(["0000000000000009"]);
+  });
   it("stores link decisions per workspace repo with who and when, and null removes one", async () => {
     const p = make();
     expect(await p.getLinkDecisions("acme/home")).toEqual({});

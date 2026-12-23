@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { RuntimeBucket } from "@/lib/health/signals";
 import { BUCKET_MS } from "@/lib/persist/types";
+import { isSpanId, isTraceId, MAX_HOPS_PER_BATCH, type Hop } from "@/lib/trace/types";
 
 /**
  * OTLP/HTTP **JSON** traces -> 5-minute rollups per service.name. Spans are reduced on arrival and discarded:
@@ -10,6 +11,7 @@ import { BUCKET_MS } from "@/lib/persist/types";
 const Attr = z.object({ key: z.string(), value: z.object({ stringValue: z.string().optional() }).passthrough() });
 const Span = z.object({
   startTimeUnixNano: z.union([z.string(), z.number()]), endTimeUnixNano: z.union([z.string(), z.number()]),
+  traceId: z.string().optional(), spanId: z.string().optional(),
   kind: z.number().optional(), status: z.object({ code: z.number().optional() }).optional(), parentSpanId: z.string().optional(),
   attributes: z.array(Attr).optional(),
 });
@@ -98,4 +100,41 @@ export function edgeBucketsFromTraces(body: z.infer<typeof TracesBody>): Runtime
     const d = a.dur.sort((x, y) => x - y);
     return { source: EDGE_SOURCE, key: a.key, ts: a.ts, requests: a.requests / mins, errors: a.errors / mins, p95Ms: d[Math.min(d.length - 1, Math.floor(d.length * 0.95))] };
   });
+}
+
+/**
+ * Hops: the steps of a request, so it can be followed across repositories (see src/lib/trace). Only called when TWIN_TRACE_HOPS=1.
+ * A span is kept only when it can be given a name from an allowlist, so nothing else about it is read:
+ *   server   with http.route                      -> "POST /api/orders"
+ *   client   with peer.service or server.address  -> "peer:ledger"
+ *   producer / consumer with messaging.destination.name -> "queue:orders"
+ * Internal spans, database spans and spans without such a name are dropped. At most MAX_HOPS_PER_BATCH are taken from a batch.
+ */
+const PRODUCER = 4, CONSUMER = 5;
+const KIND: Record<number, Hop["kind"]> = { [SERVER]: "server", [CLIENT]: "client", [PRODUCER]: "producer", [CONSUMER]: "consumer" };
+const lowerHex = (v?: string) => (v ?? "").toLowerCase();
+
+export function hopsFromTraces(body: z.infer<typeof TracesBody>): Hop[] {
+  const out: Hop[] = [];
+  for (const rs of body.resourceSpans) {
+    const svc = rs.resource?.attributes?.find((a) => a.key === "service.name")?.value.stringValue;
+    if (!svc) continue;
+    for (const ss of rs.scopeSpans ?? []) for (const sp of ss.spans ?? []) {
+      if (out.length >= MAX_HOPS_PER_BATCH) return out;
+      const kind = sp.kind === undefined ? undefined : KIND[sp.kind];
+      const trace = lowerHex(sp.traceId), span = lowerHex(sp.spanId);
+      if (!kind || !isTraceId(trace) || !isSpanId(span)) continue;
+      const at = (k: string) => sp.attributes?.find((a) => a.key === k)?.value.stringValue;
+      let op: string | undefined;
+      if (kind === "server") { const route = at("http.route"); if (route) { const m = (at("http.request.method") ?? at("http.method") ?? "").toUpperCase(); op = `${m ? `${clip(m)} ` : ""}${clip(route)}`; } }
+      else if (kind === "client") { if (at("db.system")) continue; const peer = at("peer.service") ?? at("server.address"); if (peer) op = `peer:${clip(peer).toLowerCase()}`; }
+      else { const dest = at("messaging.destination.name"); if (dest) op = `queue:${clip(dest)}`; }
+      if (!op) continue;
+      const start = nanosToMs(sp.startTimeUnixNano), end = nanosToMs(sp.endTimeUnixNano);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+      const parent = lowerHex(sp.parentSpanId);
+      out.push({ trace, span, ...(isSpanId(parent) ? { parent } : {}), service: clip(svc), kind, op, start, dur: end - start, error: sp.status?.code === 2 });
+    }
+  }
+  return out;
 }
