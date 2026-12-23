@@ -8,6 +8,8 @@ export const LinkDecisionSchema = z.object({
   /** GitHub login of the person who decided (audit) */
   by: z.string().min(1).max(80),
   at: z.number().int().nonnegative(),
+  /** for a data-shape handoff: the fingerprint of the comparison the person was looking at, so a later change shows as "changed since" */
+  seen: z.string().max(40).optional(),
 });
 export type LinkDecision = z.infer<typeof LinkDecisionSchema>;
 

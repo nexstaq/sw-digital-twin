@@ -38,3 +38,23 @@ Each block has a `key` that a producer and a consumer share, its `outputs` (what
 - A URL built by string concatenation or an unreadable variable cannot be matched to a route; the block says so.
 - A queue consumer with no `vercel.json` trigger has an unknown topic. `vercel.ts` is not read, only `vercel.json`.
 - Traffic that goes through a wrapper (an auth helper, a shared `request()` function) is only read where the wrapper is a plain function taking the handler.
+
+## Checking a handoff (`compareShapes`, `pairHandoffs`)
+A producer's shape is compared with the shape its consumer expects, field by field.
+
+| Verdict | Meaning |
+|---|---|
+| **match** | same fields, same types, both sides fully read |
+| **compatible** | everything the consumer needs is sent with the right type; the producer sends more, or the consumer accepts more |
+| **mismatch** | a needed field is missing (with a "was it renamed?" hint when a similar field is sent), has the wrong type, may be left out, or may be `null` where it is not accepted |
+| **unknown** | a side could not be read, or part of it could not, and no definite problem was found in what could be. **Never reported as a match.** |
+
+Each difference has a path (`$.order.items[].qty`), a kind (`missing`, `type`, `optional`, `extra`, `unused`, `unproven`) and a note. A definite problem in the readable part is a mismatch even when another part is unreadable. A field that looks missing is only "unproven" when the producer's shape is partial, since it may live in the part that was not read.
+
+Rules worth knowing: `"a" | "b"` and `z.enum(["a","b"])` compare as the same; a `Date` arrives as a string, so a consumer expecting a `Date` is a mismatch; a value that may be `undefined` is an optional field (JSON drops it); a shape worked out from values rather than a declared type carries `trust: "inferred"`.
+
+**Pairing.** An HTTP call is paired with a route of the same method whose path matches (`{id}` matches any segment), giving two checks: the request body and the response. A route with several 2xx bodies is compared as their union; if its own response cannot be read, the OpenAPI shape is used and the check says so. A queue send or event emit is paired with each consumer that has the same key. Only the repositories passed in are used. Calls to something no route in those repositories serves, and producers or consumers with no partner, are listed as unmatched with the reason.
+
+**Decisions.** A person can confirm or reject a handoff. The decision is stored with who and when in the same store as link decisions, together with the fingerprint of the comparison they were looking at. If the comparison changes afterwards, the handoff shows as **stale** rather than keeping its old confirmation. Confirming an unknown verdict records that someone vouches for it; the verdict itself stays unknown.
+
+Running this over this repository's own front end and back end (48 handoffs) gave 48 unknown and no mismatch: nearly every response is read with `res.json()` and never typed, so there is nothing to compare against. Typing those reads (a zod parse or a type) is what turns an unknown into a match or a mismatch.

@@ -43,3 +43,5 @@ export function findShape(file: ShapeFile, name: string, path?: string): Shape |
 }
 
 export const isUnknown = (x: Shape | UnknownShape): x is UnknownShape => "unknown" in x;
+export { compareShapes, type Comparison, type Diff, type DiffKind, type Verdict } from "./compare";
+export { pairHandoffs, applyDecisions, decisionFor, handoffId, pathMatches, type HandoffCheck, type Check, type Review, type Unmatched, type Endpoint, type RepoBlocks } from "./pair";

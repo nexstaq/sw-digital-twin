@@ -1,6 +1,6 @@
 import type { Parser } from "@/lib/ingest/parse";
 import { inFile, lookup, resolveName, tsType, type Ctx } from "./ts";
-import { LIMITS, UNKNOWN, describeType, lineSpan, prim, type Field, type TypeNode } from "./types";
+import { LIMITS, UNKNOWN, describeType, lineSpan, prim, splitUndefined, type Field, type TypeNode } from "./types";
 
 type N = ReturnType<Parser["parse"]>["rootNode"];
 
@@ -139,7 +139,11 @@ function objectLiteral(n: N, c: Ctx, hops: number): TypeNode {
       if (!k || !v || k.type === "computed_property_name") { c.partial = true; continue; }
       if (fields.size >= LIMITS.fieldsPerObject) { c.truncated = true; break; }
       const name = unq(k.text);
-      fields.set(name, { name, type: typeOfExpr(v, c, hops + 1), optional: false });
+      // JSON leaves out a field whose value is undefined, so `x: cond ? "a" : undefined` is an optional field and `x: undefined` is no field
+      const t = typeOfExpr(v, c, hops + 1);
+      if (t.k === "prim" && t.t === "undefined") continue;
+      const sp = splitUndefined(t);
+      fields.set(name, { name, type: sp.type, optional: sp.optional });
     } else if (p.type === "shorthand_property_identifier") {
       fields.set(p.text, { name: p.text, type: identifierType(p, c, hops + 1), optional: false });
     } else if (p.type === "spread_element") {

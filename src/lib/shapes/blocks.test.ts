@@ -38,6 +38,10 @@ export async function POST(req: Request) {
     expect(shapeOf(b.outputs[0])).toMatchObject({ source: "inferred", confidence: "medium", evidence: { path: "app/api/orders/route.ts" } });
     expect(shapeOf(b.outputs[0]).partial).toBeUndefined();
   });
+  it("treats a field that may be undefined as optional, and drops one that is always undefined", async () => {
+    const bs = await blocksOf({ "app/api/o/route.ts": `export async function GET(req: Request) { const flag = req.url.length > 3; return Response.json({ id: "a", note: flag ? "n" : undefined, gone: undefined }); }` });
+    expect(d(find(bs, "http:GET /api/o").outputs[0])).toBe("{ id: string; note?: string }");
+  });
   it("takes a declared response type over anything guessed", async () => {
     const bs = await blocksOf({ "app/api/me/route.ts": `
 type Me = { id: string; name: string };
