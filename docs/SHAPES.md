@@ -1,0 +1,40 @@
+# Data shapes and handoffs
+
+The **Shape Reader** (`src/lib/shapes`) turns code and schema files into data shapes, and the **block detectors** say, for each place data leaves or enters code, what shape it has. Read-only: files are parsed, never run, imported or fetched. Nothing here is a sample of real data, only names and types.
+
+## Reading a shape (`readShapes`)
+- TypeScript and JavaScript: interfaces (with `extends`), type aliases, unions, intersections, `Partial` / `Required` / `Pick` / `Omit` / `Record` / `Promise`, and `z.infer`.
+- zod: objects, optional / nullable / default, enums (including `z.enum(CONST)`), literals, arrays, unions, records, tuples, `extend` / `merge` / `pick` / `omit` / `partial`, spreads of `Base.shape`, schemas built from other schemas.
+- OpenAPI 3 (JSON or YAML): named schemas, plus each operation's JSON request body and 2xx response. JSON Schema: the root and `$defs`.
+
+Names are followed across files (`loadProject`): relative imports and the `@/` alias, through re-exports, up to 4 hops, 60 imported files and 1,200 reads per project. Entry files you ask for are always read (up to 400). Nothing outside the repository is read; packages are not followed.
+
+## What it will not claim
+| Marker | Meaning |
+|---|---|
+| `unknown` (with a reason) | the shape could not be read; never a guess |
+| `partial` / medium confidence | part could not be followed: a type from a package, a `.transform()`, `z.lazy`, a cycle, a method, an untyped value |
+| `truncated` | a size or depth limit cut it short (files over 400,000 characters, depth 8, 200 fields per object, a node budget) |
+| source `inferred` | worked out from a value (an object literal, a `const`) rather than read from a declared type or schema |
+
+A later comparison must never call a partial, truncated or unknown shape a match.
+
+## Blocks (`detectBlocks`)
+Each block has a `key` that a producer and a consumer share, its `outputs` (what it sends) and `inputs` (what it takes in), each with file:line evidence.
+
+| Block | Key | Outputs | Inputs |
+|---|---|---|---|
+| Next.js route handler | `http:POST /api/orders/{id}` | each 2xx `Response.json(…)` by status, or a declared `NextResponse<T>`; OpenAPI shape for the same route | `await req.json()` typed by `as T`, `: T`, `Schema.parse`, a typed callee, or the field names destructured from it |
+| `fetch`, `$fetch<T>`, `api.post<T>(url, body)` | `http:GET /v1/ping` (path; host kept separately) | the `JSON.stringify(x)` body sent | `.json()` typed the same ways, or the type argument |
+| Vercel Queues | `queue:<topic>` | `send(topic, payload)` | a `handleCallback` route; its topic comes from `vercel.json` `experimentalTriggers` |
+| BullMQ | `queue:<name>` | `queue.add(job, data)` | `new Worker(name, job => …)` via `Job<T>`, `job.data as T`, `Schema.parse(job.data)` |
+| Kafka (kafkajs) | `queue:<topic>` | `send({ topic, messages: [{ value: JSON.stringify(x) }] })` | `consumer.run({ eachMessage })` with a typed `JSON.parse` |
+| SQS | `queue:<name>` | `new SendMessageCommand({ QueueUrl, MessageBody })` | a handler typed `SQSEvent` (its queue is wired in infrastructure, so the key is unmatched) |
+| EventEmitter, socket.io | `event:<name>` | `x.emit("name", payload)` | `x.on("name", (payload: T) => …)`; common non-app events (`data`, `error`, …) are ignored |
+
+## Limits, stated plainly
+- Types are read from what is written. There is no type checker, so a value whose type comes from a package, a deep generic or an untyped call is `unknown`.
+- Express, Fastify, Hono and Pages Router routes are not detected yet (Next.js App Router only). Python is not read.
+- A URL built by string concatenation or an unreadable variable cannot be matched to a route; the block says so.
+- A queue consumer with no `vercel.json` trigger has an unknown topic. `vercel.ts` is not read, only `vercel.json`.
+- Traffic that goes through a wrapper (an auth helper, a shared `request()` function) is only read where the wrapper is a plain function taking the handler.

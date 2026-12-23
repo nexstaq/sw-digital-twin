@@ -4,8 +4,65 @@ import { LIMITS, UNKNOWN, lineSpan, prim, splitUndefined, type Field, type Prim,
 type N = ReturnType<Parser["parse"]>["rootNode"];
 
 /** Reads interfaces, type aliases and zod schemas from TypeScript or JavaScript source. Parses only; nothing is run or imported. */
-interface Decl { kind: "type" | "zod"; node: N; line: string }
-interface Ctx { path: string; decls: Map<string, Decl>; consts: Map<string, (string | number)[]>; partial: boolean; truncated: boolean; nodes: number; stack: string[] }
+export interface Decl { kind: "type" | "zod" | "fn"; node: N; line: string }
+/** `import { name as local } from "spec"`; `path` is filled in once the project has resolved the specifier to a file it holds */
+export interface ImportRef { spec: string; name: string; path?: string }
+/** One indexed source file. The syntax tree stays alive until the project is disposed. */
+export interface FileIdx {
+  path: string;
+  root: N;
+  decls: Map<string, Decl>;
+  consts: Map<string, (string | number)[]>;
+  imports: Map<string, ImportRef>;
+  reexports: Map<string, ImportRef>;
+  stars: { spec: string; path?: string }[];
+}
+export interface Project { files: Map<string, FileIdx> }
+export interface Ctx {
+  project: Project; file: FileIdx; partial: boolean; truncated: boolean; nodes: number; stack: string[];
+  /** part of the type was worked out from values (a literal, an initialiser) rather than read from a declared type or schema */
+  guessed: boolean;
+  /** part of the type came from a zod schema */
+  zod: boolean;
+}
+
+export const newCtx = (project: Project, file: FileIdx, stack: string[] = []): Ctx => ({ project, file, partial: false, truncated: false, nodes: 0, stack, guessed: false, zod: false });
+
+type Hit = { file: FileIdx; decl: Decl; name: string };
+function exported(project: Project, path: string, name: string, seen: Set<string>): Hit | null {
+  const key = `${path}#${name}`;
+  if (seen.has(key)) return null;
+  seen.add(key);
+  const f = project.files.get(path);
+  if (!f) return null;
+  const d = f.decls.get(name);
+  if (d) return { file: f, decl: d, name };
+  for (const via of [f.reexports.get(name), f.imports.get(name)]) {
+    if (via?.path) { const r = exported(project, via.path, via.name, seen); if (r) return r; }
+  }
+  for (const st of f.stars) if (st.path) { const r = exported(project, st.path, name, seen); if (r) return r; }
+  return null;
+}
+/** a name used in the current file: declared here, or imported from a file the project holds (through re-exports too) */
+export function lookup(c: Ctx, name: string): Hit | null {
+  const d = c.file.decls.get(name);
+  if (d) return { file: c.file, decl: d, name };
+  const imp = c.file.imports.get(name);
+  return imp?.path ? exported(c.project, imp.path, imp.name, new Set()) : null;
+}
+const keyOf = (h: Hit) => `${h.file.path}#${h.name}`;
+/** run `fn` as if the current file were `file`, then put it back */
+export function inFile<T>(c: Ctx, file: FileIdx, fn: () => T): T {
+  const prev = c.file;
+  c.file = file;
+  try { return fn(); } finally { c.file = prev; }
+}
+function constValues(c: Ctx, name: string): (string | number)[] | undefined {
+  const local = c.file.consts.get(name);
+  if (local) return local;
+  const imp = c.file.imports.get(name);
+  return imp?.path ? c.project.files.get(imp.path)?.consts.get(imp.name) : undefined;
+}
 
 const unq = (s: string) => s.replace(/^['"`]|['"`]$/g, "");
 const PRIMS: Record<string, Prim | "unknown" | "skip"> = { string: "string", number: "number", boolean: "boolean", bigint: "bigint", any: "any", unknown: "unknown", null: "null", undefined: "undefined", void: "undefined", never: "skip", object: "any", symbol: "skip" };
@@ -61,7 +118,7 @@ const keysOf = (n: N | null): string[] | null => {
   return walk(n) ? out : null;
 };
 
-function tsType(n: N, c: Ctx, depth: number): TypeNode {
+export function tsType(n: N, c: Ctx, depth: number): TypeNode {
   if (!budget(c, depth)) return UNKNOWN;
   switch (n.type) {
     case "type_annotation": case "parenthesized_type": case "readonly_type": case "as_const": {
@@ -128,13 +185,15 @@ function genericType(n: N, c: Ctx, depth: number): TypeNode {
   }
 }
 
-function resolveName(name: string, c: Ctx, depth: number): TypeNode {
+export function resolveName(name: string, c: Ctx, depth: number): TypeNode {
   if (name === "Date") return prim("date");
-  const d = c.decls.get(name);
-  if (!d) return ref(name, c); // from another file, or a generic parameter
-  if (c.stack.includes(name)) return ref(name, c);
-  c.stack.push(name);
-  try { return d.kind === "zod" ? zodRoot(d.node, c, depth + 1) : declType(d.node, c, depth + 1); } finally { c.stack.pop(); }
+  const hit = lookup(c, name);
+  if (!hit || hit.decl.kind === "fn") return ref(name, c); // a package, a generic parameter, a function, or a file outside what was read
+  if (hit.decl.kind === "zod") c.zod = true;
+  const key = keyOf(hit);
+  if (c.stack.includes(key)) return ref(name, c);
+  c.stack.push(key);
+  try { return inFile(c, hit.file, () => (hit.decl.kind === "zod" ? zodRoot(hit.decl.node, c, depth + 1) : declType(hit.decl.node, c, depth + 1))); } finally { c.stack.pop(); }
 }
 
 function declType(d: N, c: Ctx, depth: number): TypeNode {
@@ -213,11 +272,11 @@ function zodExpr(n: N, c: Ctx, depth: number): Z {
 
 /** a name used as a zod schema: the schema declared in this file, or a reference we cannot follow */
 function zodNamed(name: string, c: Ctx, depth: number): Z {
-  const d = c.decls.get(name);
-  const v = d?.kind === "zod" ? named(d.node, "value") : null;
-  if (v && !c.stack.includes(name)) {
-    c.stack.push(name);
-    try { return zodExpr(v, c, depth + 1); } finally { c.stack.pop(); }
+  const hit = lookup(c, name);
+  const v = hit?.decl.kind === "zod" ? named(hit.decl.node, "value") : null;
+  if (hit && v && !c.stack.includes(keyOf(hit))) {
+    c.stack.push(keyOf(hit));
+    try { return inFile(c, hit.file, () => zodExpr(v, c, depth + 1)); } finally { c.stack.pop(); }
   }
   return { t: ref(name, c), optional: false };
 }
@@ -246,7 +305,7 @@ function zodBase(name: string, args: N[], c: Ctx, depth: number): TypeNode {
     case "enum": {
       const a = args[0];
       if (a?.type === "array" && a.namedChildren.every((x) => x.type === "string" || x.type === "number")) return { k: "enum", v: a.namedChildren.map((x) => (x.type === "number" ? Number(x.text) : unq(x.text))) };
-      const vals = a?.type === "identifier" ? c.consts.get(a.text) : undefined; // z.enum(KINDS) with `const KINDS = ["a", "b"] as const` in this file
+      const vals = a?.type === "identifier" ? constValues(c, a.text) : undefined; // z.enum(KINDS) with `const KINDS = ["a", "b"] as const` in this file
       return vals ? { k: "enum", v: vals } : partialUnknown(c);
     }
     case "array": return { k: "array", of: args[0] ? zodExpr(args[0], c, depth + 1).t : UNKNOWN };
@@ -281,10 +340,10 @@ function zodObject(o: N, c: Ctx, depth: number): TypeNode {
     } else if (p.type === "spread_element") {
       // ...Base.shape
       const mm = /^(\w+)\.shape$/.exec(p.namedChildren[0]?.text ?? "");
-      const d = mm ? c.decls.get(mm[1]) : undefined;
-      if (d?.kind === "zod" && !c.stack.includes(mm![1])) {
-        c.stack.push(mm![1]);
-        try { const base = zodRoot(d.node, c, depth + 1); if (base.k === "object") for (const f of base.fields) m.set(f.name, f); else c.partial = true; } finally { c.stack.pop(); }
+      const hit = mm ? lookup(c, mm[1]) : null;
+      if (hit?.decl.kind === "zod" && !c.stack.includes(keyOf(hit))) {
+        c.stack.push(keyOf(hit));
+        try { const base = inFile(c, hit.file, () => zodRoot(hit.decl.node, c, depth + 1)); if (base.k === "object") for (const f of base.fields) m.set(f.name, f); else c.partial = true; } finally { c.stack.pop(); }
       } else c.partial = true;
     } else if (p.type !== "comment") c.partial = true;
   }
@@ -339,20 +398,51 @@ function isZodCall(n: N | null, known: Set<string> = new Set()): boolean {
   return false;
 }
 
-/** every interface, type alias and zod schema in one TypeScript/JavaScript file, as shapes */
-export function readTs(path: string, root: N): ShapeFile {
+/** Index one parsed file: what it declares, imports and re-exports. Nothing is resolved yet. */
+export function indexTs(path: string, root: N): FileIdx {
   const decls = new Map<string, Decl>();
+  const imports = new Map<string, ImportRef>();
+  const reexports = new Map<string, ImportRef>();
+  const stars: { spec: string }[] = [];
   const add = (name: string | undefined, d: Decl) => { if (name && !decls.has(name)) decls.set(name, d); };
   const lexicals: N[] = [];
   const consts = new Map<string, (string | number)[]>();
   const visit = (nodes: N[]) => {
     for (const ch of nodes) {
-      if (ch.type === "export_statement") { const d = named(ch, "declaration"); if (d) visit([d]); continue; }
+      if (ch.type === "import_statement") {
+        const spec = named(ch, "source");
+        const clause = ch.namedChildren.find((x) => x.type === "import_clause");
+        const specs = clause?.namedChildren.find((x) => x.type === "named_imports")?.namedChildren.filter((x) => x.type === "import_specifier") ?? [];
+        if (spec) for (const is of specs) {
+          const nm = named(is, "name")?.text, al = named(is, "alias")?.text;
+          if (nm) imports.set(al ?? nm, { spec: unq(spec.text), name: nm });
+        }
+        continue;
+      }
+      if (ch.type === "export_statement") {
+        const src = named(ch, "source");
+        if (src) {
+          const clause = ch.namedChildren.find((x) => x.type === "export_clause");
+          if (clause) for (const es of clause.namedChildren.filter((x) => x.type === "export_specifier")) {
+            const nm = named(es, "name")?.text, al = named(es, "alias")?.text;
+            if (nm) reexports.set(al ?? nm, { spec: unq(src.text), name: nm });
+          } else if (ch.children.some((x) => x.type === "*") && !ch.namedChildren.some((x) => x.type === "namespace_export")) stars.push({ spec: unq(src.text) });
+          continue;
+        }
+        const d = named(ch, "declaration");
+        if (d) visit([d]);
+        continue;
+      }
       if (ch.type === "interface_declaration" || ch.type === "type_alias_declaration") add(named(ch, "name")?.text, { kind: "type", node: ch, line: lineSpan(ch) });
+      else if (ch.type === "function_declaration" || ch.type === "generator_function_declaration") add(named(ch, "name")?.text, { kind: "fn", node: ch, line: lineSpan(ch) });
       else if (ch.type === "lexical_declaration" || ch.type === "variable_declaration") lexicals.push(ch);
     }
   };
   visit(root.namedChildren);
+  for (const ch of lexicals) for (const v of ch.namedChildren) {
+    const val = named(v, "value");
+    if (v.type === "variable_declarator" && val && (val.type === "arrow_function" || val.type === "function_expression" || val.type === "function")) add(named(v, "name")?.text, { kind: "fn", node: val, line: lineSpan(ch) });
+  }
   for (const ch of lexicals) for (const v of ch.namedChildren) {
     const name = named(v, "name")?.text;
     let val = named(v, "value");
@@ -371,13 +461,24 @@ export function readTs(path: string, root: N): ShapeFile {
     }
     if (!grew) break;
   }
+  return { path, root, decls, consts, imports, reexports, stars };
+}
 
+/** every interface, type alias and zod schema one indexed file declares, as shapes */
+export function shapesOfFile(project: Project, file: FileIdx): ShapeFile {
   const shapes: Shape[] = [];
-  for (const [name, d] of decls) {
+  for (const [name, d] of file.decls) {
+    if (d.kind === "fn") continue;
     if (shapes.length >= LIMITS.shapesPerFile) break;
-    const c: Ctx = { path, decls, consts, partial: false, truncated: false, nodes: 0, stack: [name] };
+    const c = newCtx(project, file, [`${file.path}#${name}`]);
     const t = d.kind === "zod" ? zodRoot(d.node, c, 0) : declType(d.node, c, 0);
-    shapes.push({ name, root: t, source: d.kind === "zod" ? "zod" : "ts", evidence: { path, lines: d.line }, confidence: c.partial || c.truncated ? "medium" : "high", ...(c.partial ? { partial: true } : {}), ...(c.truncated ? { truncated: true } : {}) });
+    shapes.push({ name, root: t, source: d.kind === "zod" ? "zod" : "ts", evidence: { path: file.path, lines: d.line }, confidence: c.partial || c.truncated ? "medium" : "high", ...(c.partial ? { partial: true } : {}), ...(c.truncated ? { truncated: true } : {}) });
   }
   return { shapes };
+}
+
+/** the shapes of one file read on its own (names from other files stay unresolved refs) */
+export function readTs(path: string, root: N): ShapeFile {
+  const file = indexTs(path, root);
+  return shapesOfFile({ files: new Map([[path, file]]) }, file);
 }

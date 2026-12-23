@@ -4,6 +4,8 @@ import { readTs } from "./ts";
 import { LIMITS, type Shape, type ShapeFile, type UnknownShape } from "./types";
 
 export * from "./types";
+export { loadProject, readFrom, PROJECT_LIMITS, type LoadedProject } from "./project";
+export { detectBlocks, readQueueTriggers, parseUrl, routePathOf, MAX_BLOCKS, type Block, type BlockKind, type Contract, type DetectOptions, type QueueTrigger } from "./blocks";
 
 type Parsers = Awaited<ReturnType<typeof createParsers>>;
 
