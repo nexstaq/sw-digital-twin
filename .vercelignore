@@ -14,3 +14,4 @@ extension/dist
 *.log
 .DS_Store
 docs/pitch
+.claude/settings.local.json
