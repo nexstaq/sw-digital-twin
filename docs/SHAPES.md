@@ -80,3 +80,14 @@ Behind `TWIN_WORKSPACES=1`. Edits the processes of `.twin/process.yml` and shows
 - **Output:** the file as the workbench writes it (one step or handoff per line), and a diff against the same processes as written by the workbench, so a hand-formatted file shows its formatting as a one-time change. Copy or download.
 - **Saving is not done by this page.** Nothing writes to a repository: the sign-in only has read access, so you put the file in the home repository through a normal commit or pull request. A "commit for me" button needs a write permission and a confirm-the-diff step; it is a separate piece of work (backlog A8e).
 - **A step that already names a repository you cannot read** keeps that name in the editor (it is in the file you can read in the home repository, and dropping it would change the file when saved). The process page itself shows such steps only as hidden.
+
+## Test this handoff, and JSON Schema export
+
+In the details of a handoff on the process page, **Test this handoff** builds made-up values the sender's shape allows and asks whether the receiver's shape would accept each one (`src/lib/shapes/sample.ts`, `handoffTest.ts`). It is a second opinion next to the type comparison, reached a different way.
+
+- **Samples:** `"example"`, `1`, `true`, an ISO date, names taken from enums and literals. Never a value from the code, a log or a database. For each union and enum, each variant is tried (the first 6), once with required fields only and once with all fields; at most 8 samples.
+- **Nothing is sent.** It reads two stored shapes and builds values. It never calls an endpoint, publishes to a queue or emits an event, and it changes nothing, so anyone who can see the handoff can run it.
+- **Pass means pass.** If the sender has an unknown, `any` or unresolved part, no sample is built ("a sample would be a guess"). If the receiver has one, or either side was only partly read, a clean run is shown as "cannot be tested", not as a pass. A definite failure is still reported as a failure.
+- **Disagreement is shown.** If the comparison said match but a sample fails, or the comparison said mismatch but every sample passes (for example, the difference is an optional field that a sample did not include), the page says so.
+- **Dates:** a `Date` is sent as an ISO string; a receiver that expects a `Date` gets a string, which is reported, as in the comparison.
+- **Export:** each shape on a handoff has **Export JSON Schema** (draft 2020-12): names, types, required fields, enums, unions, dates (`format: date-time`), maps. Anything that could not be read is left open with a description, and the schema carries `x-twin-partial: true`. It cites the file and lines it was read from. Only for a handoff and a side you can see.

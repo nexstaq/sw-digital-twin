@@ -57,6 +57,7 @@ export const LIMITS = {
   ciReport: { name: "ciReport", max: 6, windowMs: 60_000 },
   write: { name: "write", max: 30, windowMs: 60_000 },
   trace: { name: "trace", max: 60, windowMs: 60_000 },
+  handoffTest: { name: "handoffTest", max: 30, windowMs: 60_000 },
   liveIngest: { name: "liveIngest", max: 600, windowMs: 60_000 }, // a busy agent fires a hook per tool call
   agentWebhook: { name: "agentWebhook", max: 6, windowMs: 60_000 },
 } satisfies Record<string, Limit>;

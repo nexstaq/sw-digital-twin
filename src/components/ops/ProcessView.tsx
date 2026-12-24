@@ -10,6 +10,7 @@ import { describeType, type Shape, type UnknownShape } from "@/lib/shapes/types"
 import type { ProcessHandoffView, ProcessPayload, StepView } from "@/lib/workspace/computeProcess";
 import type { TraceHandoffView, TraceResult, TraceStepView } from "@/lib/workspace/computeTrace";
 import { STEP_H, STEP_W, layoutLayers, leavePoint } from "@/lib/workspace/layout";
+import type { HandoffTest, PartTest } from "@/lib/shapes/handoffTest";
 import { TracePanel } from "./TracePanel";
 
 const subscribe = () => () => {};
@@ -259,7 +260,7 @@ function StepDetails({ step, appName, onClose }: { step: StepView; appName?: str
 }
 
 const isShape = (s: Shape | UnknownShape): s is Shape => !("unknown" in s);
-function ShapeBox({ title, s }: { title: string; s: Shape | UnknownShape }) {
+function ShapeBox({ title, s, href }: { title: string; s: Shape | UnknownShape; href?: string }) {
   return (
     <div className="min-w-0 flex-1 rounded-md bg-raised p-2">
       <div className="text-[10px] uppercase tracking-wider text-ink-faint">{title}</div>
@@ -268,6 +269,7 @@ function ShapeBox({ title, s }: { title: string; s: Shape | UnknownShape }) {
           <div className="mt-1 break-words font-mono text-[11px] text-ink">{describeType(s.root, 0)}</div>
           <div className="mt-1.5 text-[10px] text-ink-faint">{s.source}{s.partial ? " · partly read" : ""}{s.truncated ? " · cut short" : ""}</div>
           <div className="truncate font-mono text-[10px] text-ink-faint">{s.evidence.repo ? `${s.evidence.repo}: ` : ""}{s.evidence.path}{s.evidence.lines ? `:${s.evidence.lines}` : ""}</div>
+          {href && <a href={href} download className="mt-1.5 inline-block text-[10px] text-accent hover:underline" data-testid="export-schema">Export JSON Schema</a>}
         </>
       ) : (
         <>
@@ -299,9 +301,39 @@ function HandoffDetails({ h, process, byId, data, home, onClose, onChanged }: { 
   );
 }
 
+const schemaHref = (home: string, id: string, part: string, side: "sent" | "expected") => `/api/workspace/process/schema?${new URLSearchParams({ home, id, part, side })}`;
+const TEST_TEXT = { pass: "Every sample was accepted", fail: "Some samples would not be accepted", "cannot-test": "Cannot be tested" } as const;
+const TEST_COLOR = { pass: "#2dd4a0", fail: "#ff6b6b", "cannot-test": "#f5b83d" } as const;
+
+function TestResult({ p }: { p: PartTest }) {
+  return (
+    <div className="mt-2 rounded-md bg-raised p-2" data-testid={`test-part-${slug(p.label)}`}>
+      <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: TEST_COLOR[p.status] }} aria-hidden /><span className="text-ink">{p.label}: {TEST_TEXT[p.status]}</span></div>
+      {p.reasons.map((r, i) => <p key={i} className="mt-1 text-ink-dim">{r}</p>)}
+      {p.disagrees && <p className="mt-1 text-[#f5b83d]" data-testid="test-disagrees">{p.disagrees}</p>}
+      {p.samples.map((x) => (
+        <details key={x.label} className="mt-1.5" open={x.issues.length > 0 && p.samples.filter((y) => y.issues.length).indexOf(x) === 0}>
+          <summary className="cursor-pointer text-ink-dim">{x.label}: {x.issues.length ? <span className="text-failing">{x.issues.length === 1 ? "1 problem" : `${x.issues.length} problems`}</span> : "accepted"}</summary>
+          <pre className="mt-1 overflow-x-auto rounded bg-void p-2 font-mono text-[10px] text-ink">{x.json}</pre>
+          {x.issues.map((i, n) => <p key={n} className="mt-1 text-failing"><span className="font-mono">{i.path}</span> {i.message}</p>)}
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function CheckBox({ c, canEdit, home, onChanged }: { c: HandoffCheck; canEdit: boolean; home: string; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [test, setTest] = useState<HandoffTest | null>(null);
+  const [testing, setTesting] = useState(false);
+  const runTest = async () => {
+    setTesting(true); setErr(null);
+    const res = await fetch("/api/workspace/process/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ home, id: c.id }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) setErr(j.error ?? "Could not run the test."); else setTest(j.test);
+    setTesting(false);
+  };
   const decide = async (status: "confirmed" | "rejected" | "clear") => {
     setBusy(true); setErr(null);
     const res = await fetch("/api/workspace/process", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ home, id: c.id, status }) });
@@ -320,7 +352,7 @@ function CheckBox({ c, canEdit, home, onChanged }: { c: HandoffCheck; canEdit: b
       {c.checks.map((k) => (
         <div key={k.label} className="mt-3" data-testid={`check-part-${slug(k.label)}`}>
           <div className="flex items-center gap-2 text-ink"><span className="font-medium">{k.label}</span><span className="text-[11px]" style={{ color: VERDICT[k.comparison.verdict].color }}>{VERDICT[k.comparison.verdict].text}</span>{k.comparison.trust === "inferred" && <span className="text-[10px] text-ink-faint">(sender&apos;s shape worked out from values)</span>}</div>
-          <div className="mt-1.5 flex gap-2"><ShapeBox title="Sent" s={k.producer} /><ShapeBox title="Expected" s={k.consumer} /></div>
+          <div className="mt-1.5 flex gap-2"><ShapeBox title="Sent" s={k.producer} href={schemaHref(home, c.id, k.label, "sent")} /><ShapeBox title="Expected" s={k.consumer} href={schemaHref(home, c.id, k.label, "expected")} /></div>
           {k.comparison.diffs.filter((d) => d.kind !== "unused").length > 0 && (
             <table className="mt-2 w-full text-left text-[11px]"><tbody>
               {k.comparison.diffs.filter((d) => d.kind !== "unused").map((d, i) => (
@@ -332,6 +364,13 @@ function CheckBox({ c, canEdit, home, onChanged }: { c: HandoffCheck; canEdit: b
         </div>
       ))}
 
+      <div className="mt-3 border-t border-line pt-2">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => void runTest()} disabled={testing} data-testid="handoff-test" className="rounded-lg border border-line px-3 py-1.5 text-ink hover:bg-raised disabled:opacity-50">{testing ? "Testing…" : "Test this handoff"}</button>
+          <span className="text-[10px] text-ink-faint">Made-up values, checked here. Nothing is sent anywhere.</span>
+        </div>
+        {test && <div data-testid="test-result">{test.parts.length ? test.parts.map((p) => <TestResult key={p.label} p={p} />) : <p className="mt-2 text-ink-dim">Nothing crosses this handoff to test.</p>}</div>}
+      </div>
       <div className="mt-3 border-t border-line pt-2">
         <p className="text-ink-dim" data-testid="handoff-review">{REVIEW_TEXT[c.review]}{c.decidedBy && c.decidedAt ? ` by ${c.decidedBy} on ${when(c.decidedAt)}` : ""}{c.review === "stale" ? ". Look again." : ""}</p>
         {canEdit ? (
