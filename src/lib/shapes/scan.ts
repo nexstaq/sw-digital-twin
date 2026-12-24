@@ -8,7 +8,7 @@ import type { StoredContracts } from "./stored";
 import type { Shape } from "./types";
 
 const CODE = /\.(ts|tsx|mts|js|jsx|mjs)$/;
-const SKIP = /(^|\/)(node_modules|\.next|dist|build|coverage|e2e|tests?|__tests__|__mocks__|fixtures?)\/|\.d\.ts$|\.(test|spec|stories)\./;
+const SKIP = /(^|\/)(node_modules|\.next[\w-]*|\.vercel|\.output|\.nuxt|\.svelte-kit|\.turbo|storybook-static|out|dist[\w-]*|build|coverage|e2e|tests?|__tests__|__mocks__|fixtures?)\/|\.d\.ts$|\.(test|spec|stories)\./;
 const OPENAPI = /(^|\/)(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
 
 export type ScanContracts = Omit<StoredContracts, "sha" | "createdAt">;

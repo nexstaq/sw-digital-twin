@@ -13,12 +13,14 @@ export function langFor(file: string): Lang | null {
 }
 
 let ready: Promise<Record<Lang, Parser.Language>> | null = null;
-const wasmDir = () => path.join(process.cwd(), "node_modules", "tree-sitter-wasms", "out");
+/** where node_modules lives: the working directory, or TWIN_ROOT when the reader runs from another project (see scripts/shapes.mjs) */
+const root = () => process.env.TWIN_ROOT ?? process.cwd();
+const wasmDir = () => path.join(root(), "node_modules", "tree-sitter-wasms", "out");
 
 /** Loads the WASM grammars once per process. */
 function languages() {
   ready ??= (async () => {
-    await Parser.init({ locateFile: (f: string) => path.join(process.cwd(), "node_modules", "web-tree-sitter", f) });
+    await Parser.init({ locateFile: (f: string) => path.join(root(), "node_modules", "web-tree-sitter", f) });
     const load = (n: string) => Parser.Language.load(path.join(wasmDir(), `tree-sitter-${n}.wasm`));
     const [typescript, tsx, javascript, python] = await Promise.all([load("typescript"), load("tsx"), load("javascript"), load("python")]);
     return { typescript, tsx, javascript, python };

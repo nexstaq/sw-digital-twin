@@ -91,3 +91,27 @@ In the details of a handoff on the process page, **Test this handoff** builds ma
 - **Disagreement is shown.** If the comparison said match but a sample fails, or the comparison said mismatch but every sample passes (for example, the difference is an optional field that a sample did not include), the page says so.
 - **Dates:** a `Date` is sent as an ISO string; a receiver that expects a `Date` gets a string, which is reported, as in the comparison.
 - **Export:** each shape on a handoff has **Export JSON Schema** (draft 2020-12): names, types, required fields, enums, unions, dates (`format: date-time`), maps. Anything that could not be read is left open with a description, and the schema carries `x-twin-partial: true`. It cites the file and lines it was read from. Only for a handoff and a side you can see.
+
+## Using the Shape Reader from a terminal or an assistant
+
+The same reader is available outside the twin, as a command, a Claude Code skill and a subagent.
+
+```bash
+npm run shapes -- scan ../some-repo
+npm run shapes -- pair api=../orders-api web=../storefront --test
+node scripts/shapes.mjs pair a b --fail-on-mismatch      # exit 1 on a mismatch, for a pre-merge check
+```
+
+- **What it prints:** the same blocks, shapes, verdicts and differences as the process page (`--json` gives the data the twin stores). `--test` adds the sample test. Unmatched blocks and the reader's notes are listed, so silence is never mistaken for agreement.
+- **Safety:** it reads files inside the folders you give it, runs nothing, sends nothing and writes nothing there. Its only output file is its own build under `.cache/`. It can be pointed at any checkout; it finds its parsers in this repository (`TWIN_ROOT`), not in the folder it reads.
+- **Skill and agent:** `.claude/skills/read-data-shapes/SKILL.md` teaches an assistant to run it and to report honestly (not proven is not fine; unmatched is not "nothing calls it"). `.claude/agents/shape-reader.md` is a subagent that does a contract check and returns findings with file:line evidence; it cannot edit code. To use them in another project, copy both into that project's `.claude/` and give the agent the absolute path to this checkout's `scripts/shapes.mjs`.
+
+### The optional model-assisted pass
+
+Where the rules could not read a shape, an assistant that has read the code may **propose** one (`--proposals file.json`; the format is in the skill). A proposal is checked before it is used (`src/lib/shapes/proposals.ts`):
+
+1. it must cite a file inside the repository and a range of at most 200 lines;
+2. every field name and every allowed value it names must appear in those lines;
+3. it only fills a shape the rules marked unknown, and never overrides one they read.
+
+An accepted proposal is labelled *inferred* and partial, so it can raise a **mismatch** or leave the handoff **not proven**, and can never produce a match. Rejected proposals are listed with the reason. This is off unless you pass the file; the twin itself does not call a model for this.

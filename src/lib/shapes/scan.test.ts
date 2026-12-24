@@ -10,6 +10,8 @@ const FILES: Record<string, string> = {
   "src/client.test.ts": `export const t = () => api.get<{ x: number }>("/api/should-not-be-read");`,
   "node_modules/pkg/index.ts": `export const x = fetch("/api/nope");`,
   "e2e/spec.ts": `export const y = fetch("/api/nope2");`,
+  ".next-e2e/server/chunk.js": `export const z = fetch("/api/nope3");`,
+  ".vercel/output/f.js": `export const w = fetch("/api/nope4");`,
   "openapi.yaml": "openapi: 3.0.0\npaths:\n  /api/orders:\n    get:\n      responses:\n        '200': { content: { application/json: { schema: { type: object, properties: { id: { type: string } } } } } }\n",
   "vercel.json": JSON.stringify({ functions: { "app/api/q/route.ts": { experimentalTriggers: [{ type: "queue/v2beta", topic: "orders" }] } } }),
   ".twin/process.yml": "processes:\n  - id: p\n    name: P\n    steps:\n      - { id: a, name: A, repo: acme/web }\n      - { id: b, name: B, repo: other/x }\n    handoffs:\n      - { from: a, to: b }\n",
@@ -23,7 +25,7 @@ describe("scanContracts", () => {
     expect(keys).toEqual(["http:GET /api/orders", "http:GET /api/orders", "queue:orders"]);
     const route = r.blocks.find((b) => b.kind === "http-route")!;
     expect(route.outputs.map((o) => o.label)).toEqual(["200 response", "200 response (documented)"]);
-    expect(r.blocks.some((b) => b.path.includes("node_modules") || b.path.includes("e2e") || b.path.includes(".test."))).toBe(false);
+    expect(r.blocks.some((b) => b.path.includes("node_modules") || b.path.includes(".next") || b.path.includes(".vercel") || b.path.includes("e2e") || b.path.includes(".test."))).toBe(false);
     expect(r.processes[0].id).toBe("p");
     expect(r.problems.join("\n")).toContain("other/x, which is not part of this workspace");
   });

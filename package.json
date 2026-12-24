@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",
+    "shapes": "node scripts/shapes.mjs",
     "ext:build": "node extension/build.mjs",
     "ext:zip": "node extension/build.mjs && node extension/pack.mjs"
   },
