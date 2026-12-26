@@ -54,7 +54,7 @@ function StepNode({ data }: NodeProps<Node<StepData>>) {
           {step.block && <div className="truncate font-mono text-[11px] text-ink-faint">{step.block}</div>}
         </>
       )}
-      <div className={`mt-1.5 text-[10px] ${bad ? "text-failing" : "text-ink-faint"}`}>{STEP_TEXT[step.status]}</div>
+      <div className={`mt-1.5 text-[10px] ${bad ? "text-failing" : "text-ink-faint"}`}>{step.summary ?? STEP_TEXT[step.status]}</div>
       {trace && trace.status !== "unchecked" && <div className={`text-[10px] font-medium ${trace.status === "failed" ? "text-failing" : trace.status === "reached" ? "text-nominal" : "text-ink-dim"}`} data-testid={`trace-step-${step.id}`}>{trace.status === "reached" ? `Reached +${trace.firstOffsetMs} ms` : trace.status === "failed" ? `Failed +${trace.firstOffsetMs} ms` : "Not reached by this request"}</div>}
     </div>
   );
@@ -104,7 +104,7 @@ export function ProcessView() {
   const [pid, setPid] = useState<string | null>(null);
   const [traceOpen, setTraceOpen] = useState(false);
   const [trace, setTrace] = useState<TraceResult | null>(null);
-  const [sel, setSel] = useState<{ kind: "handoff"; id: string } | { kind: "step"; id: string } | null>(null);
+  const [sel, setSel] = useState<{ kind: "handoff"; id: string } | { kind: "step"; id: string } | { kind: "found"; id: string } | null>(null);
 
   useEffect(() => {
     if (!home) return;
@@ -139,6 +139,7 @@ export function ProcessView() {
   }), [process, centres, sel, trace]);
 
   const selectedHandoff = sel?.kind === "handoff" ? process?.handoffs.find((h) => edgeId(h) === sel.id) ?? null : null;
+  const selectedFound = sel?.kind === "found" ? byId.get(sel.id) ?? null : null;
   const selectedStep = sel?.kind === "step" ? process?.steps.find((s) => s.id === sel.id) ?? null : null;
 
   return (
@@ -166,7 +167,7 @@ export function ProcessView() {
       {data && (
         <div className="flex min-h-0 flex-1">
           <aside className="w-80 shrink-0 overflow-y-auto border-r border-line bg-surface/60 p-3 text-xs" aria-label="Handoffs">
-            <Sidebar data={data} process={process} selected={selectedHandoff ? edgeId(selectedHandoff) : null} onPick={(id) => setSel({ kind: "handoff", id })} />
+            <Sidebar data={data} process={process} selected={selectedHandoff ? edgeId(selectedHandoff) : null} selectedFound={selectedFound?.id ?? null} onPick={(id) => setSel({ kind: "handoff", id })} onPickFound={(id) => setSel({ kind: "found", id })} />
           </aside>
           <div className="relative min-w-0 flex-1">
             {process ? (
@@ -180,10 +181,11 @@ export function ProcessView() {
               </ReactFlowProvider>
             ) : <Empty data={data} />}
           </div>
-          {(selectedHandoff || selectedStep || traceOpen) && (
+          {(selectedHandoff || selectedStep || selectedFound || traceOpen) && (
             <aside className="w-[28rem] shrink-0 overflow-y-auto border-l border-line bg-surface/60 p-4 text-xs" aria-label="Details" data-testid="handoff-details">
               {traceOpen && <TracePanel home={data.home} process={process} onResult={setTrace} onClose={() => { setTraceOpen(false); setTrace(null); }} />}
               {!traceOpen && selectedHandoff && <HandoffDetails key={edgeId(selectedHandoff)} h={selectedHandoff} process={process!} byId={byId} data={data} home={data.home} onClose={() => setSel(null)} onChanged={() => setTick((t) => t + 1)} />}
+              {!traceOpen && selectedFound && <FoundDetails key={selectedFound.id} c={selectedFound} canEdit={data.canEdit} home={data.home} onClose={() => setSel(null)} onChanged={() => setTick((t) => t + 1)} />}
               {!traceOpen && selectedStep && <StepDetails step={selectedStep} appName={appName(selectedStep.app)} onClose={() => setSel(null)} />}
             </aside>
           )}
@@ -202,7 +204,7 @@ function Empty({ data }: { data: Payload }) {
   );
 }
 
-function Sidebar({ data, process, selected, onPick }: { data: Payload; process: Payload["processes"][number] | null; selected: string | null; onPick: (id: string) => void }) {
+function Sidebar({ data, process, selected, selectedFound, onPick, onPickFound }: { data: Payload; process: Payload["processes"][number] | null; selected: string | null; selectedFound: string | null; onPick: (id: string) => void; onPickFound: (id: string) => void }) {
   const step = (id: string) => process?.steps.find((s) => s.id === id)?.name ?? id;
   return (
     <>
@@ -217,6 +219,7 @@ function Sidebar({ data, process, selected, onPick }: { data: Payload; process: 
           </li>
         ))}
       </ul>
+      <FoundList data={data} selected={selectedFound} onPick={onPickFound} />
       {data.problems.length > 0 && <><h2 className="mt-4 text-[11px] font-medium uppercase tracking-wider text-ink-faint">Problems in .twin/process.yml</h2><ul className="mt-1 space-y-1 text-ink-dim" data-testid="process-problems">{data.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></>}
       {data.unmatched.length > 0 && (
         <details className="mt-4" data-testid="process-unmatched">
@@ -231,6 +234,40 @@ function Sidebar({ data, process, selected, onPick }: { data: Payload; process: 
       {data.notes.map((n, i) => <p key={i} className="mt-2 text-ink-faint">{n}</p>)}
       <Legend />
     </>
+  );
+}
+
+const ORDER_V: Verdict[] = ["mismatch", "unknown", "compatible", "match"];
+const SHOWN = 60;
+/** every handoff the scans found, worst first: what the diagram groups, one by one */
+function FoundList({ data, selected, onPick }: { data: Payload; selected: string | null; onPick: (id: string) => void }) {
+  if (!data.handoffs.length) return null;
+  const list = [...data.handoffs].sort((a, b) => ORDER_V.indexOf(a.verdict) - ORDER_V.indexOf(b.verdict));
+  return (
+    <>
+      <h2 className="mt-4 text-[11px] font-medium uppercase tracking-wider text-ink-faint">All handoffs found ({list.length})</h2>
+      <p className="mt-0.5 text-ink-faint">Worst first. Click one to see what is sent against what is expected.</p>
+      <ul className="mt-1 space-y-0.5" data-testid="found-list">
+        {list.slice(0, SHOWN).map((h) => (
+          <li key={h.id}>
+            <button type="button" onClick={() => onPick(h.id)} data-testid="found-item" className={`w-full rounded-lg px-2 py-1.5 text-left hover:bg-raised ${selected === h.id ? "bg-raised" : ""}`}>
+              <div className="flex items-center gap-1.5 text-ink"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: VERDICT[h.verdict].color }} aria-hidden /><span className="truncate font-mono text-[11px]">{h.key.replace(/^(http|queue|event):/, "")}</span></div>
+              <div className="ml-3.5 truncate text-[10px] text-ink-faint">{VERDICT[h.verdict].text} · {h.from.path.split("/").slice(-2).join("/")} → {h.to.path.split("/").slice(-2).join("/")}</div>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {list.length > SHOWN && <p className="mt-1 text-ink-faint">{list.length - SHOWN} more, all not proven or better.</p>}
+    </>
+  );
+}
+
+function FoundDetails({ c, canEdit, home, onClose, onChanged }: { c: HandoffCheck; canEdit: boolean; home: string; onClose: () => void; onChanged: () => void }) {
+  return (
+    <div>
+      <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-ink">A handoff found in the code</h2><p className="mt-0.5 text-ink-dim">{c.from.repo === c.to.repo ? `Inside ${c.from.repo}` : `${c.from.repo} to ${c.to.repo}`}</p></div><button type="button" onClick={onClose} aria-label="Close" className="text-ink-faint hover:text-ink">✕</button></div>
+      <CheckBox c={c} canEdit={canEdit} home={home} onChanged={onChanged} />
+    </div>
   );
 }
 

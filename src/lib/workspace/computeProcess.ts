@@ -13,7 +13,7 @@ import type { Process } from "./process";
  * the viewer can read; a step in one they cannot is shown as hidden, with nothing about what is in it.
  */
 export type StepStatus = "found" | "repo-only" | "not-found" | "restricted" | "not-scanned" | "manual" | "outside";
-export interface StepView { id: string; name: string; repo?: string; app?: string; block?: string; kind: Process["steps"][number]["kind"]; status: StepStatus; matched?: string; note?: string }
+export interface StepView { id: string; name: string; repo?: string; app?: string; block?: string; kind: Process["steps"][number]["kind"]; status: StepStatus; matched?: string; note?: string; /** shown on the box instead of the status (used when the process is drawn from what was found) */ summary?: string }
 /** found: the code shows it. declared: stated but nothing in the code shows it. broken: a step it needs is not there. hidden / unchecked: could not be checked */
 export type HandoffStatus = "found" | "declared" | "broken" | "hidden" | "unchecked";
 export interface ProcessHandoffView {
@@ -161,19 +161,24 @@ function blockKeyMatches(spec: string, key: string): boolean {
   return key === spec.trim();
 }
 
-/** no process declared: one step per repository that takes part in a found handoff, one arrow per pair and kind */
+/**
+ * no process declared: one step per repository that takes part in a found handoff, one arrow per pair of DIFFERENT repositories and kind.
+ * Handoffs inside one repository (a page calling its own route) are not arrows; they are counted on the step and listed on the page.
+ */
 function detectedProcess(handoffs: HandoffCheck[]): ProcessViewData | null {
   if (!handoffs.length) return null;
   const repos = [...new Set(handoffs.flatMap((h) => [h.from.repo, h.to.repo]))].slice(0, 12);
   const idOf = new Map<string, string>();
   const used = new Set<string>();
   for (const r of repos) { let id = slug(r), n = 2; while (used.has(id)) id = `${slug(r)}-${n++}`; used.add(id); idOf.set(r, id); }
-  const steps: StepView[] = repos.map((r) => ({ id: idOf.get(r)!, name: r, repo: r, kind: "http", status: "repo-only" }));
+  const inside = new Map<string, number>();
+  for (const h of handoffs) if (h.from.repo === h.to.repo) inside.set(h.from.repo, (inside.get(h.from.repo) ?? 0) + 1);
+  const steps: StepView[] = repos.map((r) => ({ id: idOf.get(r)!, name: r, repo: r, kind: "http", status: "repo-only", ...(inside.get(r) ? { summary: `${inside.get(r)} ${inside.get(r) === 1 ? "handoff" : "handoffs"} inside this repository` } : {}) }));
   const groups = new Map<string, HandoffCheck[]>();
-  for (const h of handoffs) { if (!idOf.has(h.from.repo) || !idOf.has(h.to.repo)) continue; const k = `${h.from.repo}>${h.to.repo}:${h.kind}`; groups.set(k, [...(groups.get(k) ?? []), h]); }
+  for (const h of handoffs) { if (h.from.repo === h.to.repo || !idOf.has(h.from.repo) || !idOf.has(h.to.repo)) continue; const k = `${h.from.repo}>${h.to.repo}:${h.kind}`; groups.set(k, [...(groups.get(k) ?? []), h]); }
   const hs: ProcessHandoffView[] = [...groups.values()].map((g) => ({
     from: idOf.get(g[0].from.repo)!, to: idOf.get(g[0].to.repo)!, kind: g[0].kind, label: `${g.length} ${g.length === 1 ? "handoff" : "handoffs"}`,
     status: "found", checks: g.map((x) => x.id), verdict: worst(g.map((x) => x.verdict)),
   }));
-  return { id: "detected", name: "Handoffs found between repositories", detected: true, steps, handoffs: hs };
+  return { id: "detected", name: hs.length ? "Handoffs found between repositories" : "Handoffs found inside this repository", detected: true, steps, handoffs: hs };
 }

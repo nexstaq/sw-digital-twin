@@ -133,6 +133,20 @@ describe("/api/workspace/process", () => {
     expect(j.processes[0].handoffs.every((x: { status: string }) => x.status === "found")).toBe(true);
   });
 
+  it("with handoffs only inside one repository, draws one box with their count and no arrow to itself", async () => {
+    const blocks = await contractsOf({
+      "app/api/orders/route.ts": `export async function POST() { return Response.json({ id: "o1" }); }`,
+      "src/page.ts": `export async function go() { const res = await fetch("/api/orders", { method: "POST" }); return res.json(); }`,
+    });
+    await store.putContracts(HOME, { sha: "h1", createdAt: 5, blocks, processes: [], problems: [], notes: [] });
+    await store.putContracts(SHOP, { sha: "s1", createdAt: 6, blocks: [], processes: [], problems: [], notes: [] });
+    allow([HOME]);
+    const j = await (await get()).json();
+    expect(j.handoffs).toHaveLength(1);
+    expect(j.processes[0]).toMatchObject({ id: "detected", detected: true, name: "Handoffs found inside this repository", handoffs: [] });
+    expect(j.processes[0].steps).toEqual([expect.objectContaining({ repo: HOME, summary: "1 handoff inside this repository" })]);
+  });
+
   it("asks for a rescan when a repository was scanned before shapes were read", async () => {
     store = memoryPersist();
     await store.putSnapshot(HOME, { sha: "h1", createdAt: 1, graph: graph(HOME, ws) });

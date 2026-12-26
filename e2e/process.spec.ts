@@ -58,3 +58,14 @@ test("process: the shape data never reaches the browser during a scan", async ({
   await mapRepo(page, "acme/flows");
   expect(events.join("")).not.toContain('"type":"contracts"');
 });
+
+test("process: it is reachable from the map, and every handoff found can be opened from a list", async ({ page }) => {
+  await mapRepo(page, "acme/flows");
+  await page.getByTestId("open-process").click();
+  await expect(page).toHaveURL(/\/workspace\/process\?home=acme(%2F|\/)flows/);
+  const list = page.getByTestId("found-list");
+  await expect(list).toBeVisible();
+  await list.getByTestId("found-item").first().click();
+  await expect(page.getByTestId("handoff-details")).toContainText("A handoff found in the code");
+  await expect(page.getByTestId("handoff-details").getByTestId("check-verdict").first()).toBeVisible();
+});
